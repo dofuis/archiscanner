@@ -1,0 +1,9 @@
+__pycache__/
+*.py[cod]
+.venv/
+data/state.*
+data/portraits/
+
+build/
+dist/
+ArchiScanner.spec

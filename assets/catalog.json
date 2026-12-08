@@ -1,0 +1,2030 @@
+[
+  {
+    "name": "Mob l'Éponge",
+    "step": 1,
+    "kind": "boss",
+    "id": 1
+  },
+  {
+    "name": "Bouftou Royal",
+    "step": 1,
+    "kind": "boss",
+    "id": 2
+  },
+  {
+    "name": "Tournesol Affamé",
+    "step": 1,
+    "kind": "boss",
+    "id": 3
+  },
+  {
+    "name": "Gelée Royale Bleuet",
+    "step": 1,
+    "kind": "boss",
+    "id": 4
+  },
+  {
+    "name": "Gelée Royale Menthe",
+    "step": 1,
+    "kind": "boss",
+    "id": 5
+  },
+  {
+    "name": "Shin Larve",
+    "step": 1,
+    "kind": "boss",
+    "id": 6
+  },
+  {
+    "name": "Rakoopeur",
+    "step": 1,
+    "kind": "boss",
+    "id": 7
+  },
+  {
+    "name": "Scarabosse Doré",
+    "step": 1,
+    "kind": "boss",
+    "id": 8
+  },
+  {
+    "name": "Bworkette",
+    "step": 1,
+    "kind": "boss",
+    "id": 9
+  },
+  {
+    "name": "Dragon Cochon",
+    "step": 1,
+    "kind": "boss",
+    "id": 10
+  },
+  {
+    "name": "Choudini",
+    "step": 1,
+    "kind": "boss",
+    "id": 11
+  },
+  {
+    "name": "Reine Nyée",
+    "step": 1,
+    "kind": "boss",
+    "id": 12
+  },
+  {
+    "name": "Tofu Royal",
+    "step": 1,
+    "kind": "boss",
+    "id": 13
+  },
+  {
+    "name": "Blop Coco Royal",
+    "step": 1,
+    "kind": "boss",
+    "id": 14
+  },
+  {
+    "name": "Blop Griotte Royal",
+    "step": 1,
+    "kind": "boss",
+    "id": 15
+  },
+  {
+    "name": "Blop Indigo Royal",
+    "step": 1,
+    "kind": "boss",
+    "id": 16
+  },
+  {
+    "name": "Blop Reinette Royal",
+    "step": 1,
+    "kind": "boss",
+    "id": 17
+  },
+  {
+    "name": "Rat Noir",
+    "step": 1,
+    "kind": "boss",
+    "id": 18
+  },
+  {
+    "name": "Rat Blanc",
+    "step": 1,
+    "kind": "boss",
+    "id": 19
+  },
+  {
+    "name": "Minotoror",
+    "step": 1,
+    "kind": "boss",
+    "id": 20
+  },
+  {
+    "name": "Hell Mina",
+    "step": 2,
+    "kind": "boss",
+    "id": 21
+  },
+  {
+    "name": "Tanukouï San",
+    "step": 2,
+    "kind": "boss",
+    "id": 22
+  },
+  {
+    "name": "Craqueleur Légendaire",
+    "step": 2,
+    "kind": "boss",
+    "id": 23
+  },
+  {
+    "name": "Damadrya",
+    "step": 2,
+    "kind": "boss",
+    "id": 24
+  },
+  {
+    "name": "Gelée Royale Fraise",
+    "step": 2,
+    "kind": "boss",
+    "id": 25
+  },
+  {
+    "name": "Maître Corbac",
+    "step": 2,
+    "kind": "boss",
+    "id": 26
+  },
+  {
+    "name": "Blop Multicolore Royal",
+    "step": 2,
+    "kind": "boss",
+    "id": 27
+  },
+  {
+    "name": "Corailleur Magistral",
+    "step": 2,
+    "kind": "boss",
+    "id": 28
+  },
+  {
+    "name": "Gourlo le Terrible",
+    "step": 2,
+    "kind": "boss",
+    "id": 29
+  },
+  {
+    "name": "Meulou",
+    "step": 2,
+    "kind": "boss",
+    "id": 30
+  },
+  {
+    "name": "Wa Wabbit",
+    "step": 2,
+    "kind": "boss",
+    "id": 31
+  },
+  {
+    "name": "Moon",
+    "step": 2,
+    "kind": "boss",
+    "id": 32
+  },
+  {
+    "name": "Koulosse",
+    "step": 2,
+    "kind": "boss",
+    "id": 33
+  },
+  {
+    "name": "Skeunk",
+    "step": 2,
+    "kind": "boss",
+    "id": 34
+  },
+  {
+    "name": "Abraknyde ancestral",
+    "step": 2,
+    "kind": "boss",
+    "id": 35
+  },
+  {
+    "name": "Hanshi",
+    "step": 2,
+    "kind": "boss",
+    "id": 36
+  },
+  {
+    "name": "Tynril Ahuri",
+    "step": 2,
+    "kind": "boss",
+    "id": 37
+  },
+  {
+    "name": "Tynril Consterné",
+    "step": 2,
+    "kind": "boss",
+    "id": 38
+  },
+  {
+    "name": "Tynril Déconcerté",
+    "step": 2,
+    "kind": "boss",
+    "id": 39
+  },
+  {
+    "name": "Tynril Perfide",
+    "step": 2,
+    "kind": "boss",
+    "id": 40
+  },
+  {
+    "name": "Gelée Royale Citron",
+    "step": 3,
+    "kind": "boss",
+    "id": 41
+  },
+  {
+    "name": "Founoroshi",
+    "step": 3,
+    "kind": "boss",
+    "id": 42
+  },
+  {
+    "name": "Bworker",
+    "step": 3,
+    "kind": "boss",
+    "id": 43
+  },
+  {
+    "name": "Sphincter Cell",
+    "step": 3,
+    "kind": "boss",
+    "id": 44
+  },
+  {
+    "name": "Minotot",
+    "step": 3,
+    "kind": "boss",
+    "id": 45
+  },
+  {
+    "name": "Silf le Rasboul Majeur",
+    "step": 3,
+    "kind": "boss",
+    "id": 46
+  },
+  {
+    "name": "Crocabulia",
+    "step": 3,
+    "kind": "boss",
+    "id": 47
+  },
+  {
+    "name": "Haute Truche",
+    "step": 3,
+    "kind": "boss",
+    "id": 48
+  },
+  {
+    "name": "Chêne mou",
+    "step": 3,
+    "kind": "boss",
+    "id": 49
+  },
+  {
+    "name": "Ougah",
+    "step": 3,
+    "kind": "boss",
+    "id": 50
+  },
+  {
+    "name": "Kimbo",
+    "step": 3,
+    "kind": "boss",
+    "id": 51
+  },
+  {
+    "name": "Sousourizoto le Collant",
+    "step": 4,
+    "kind": "archi",
+    "id": 52
+  },
+  {
+    "name": "Mosketère le Dévoué",
+    "step": 4,
+    "kind": "archi",
+    "id": 53
+  },
+  {
+    "name": "Arakule la Revancharde",
+    "step": 4,
+    "kind": "archi",
+    "id": 54
+  },
+  {
+    "name": "Boudalf le Blanc",
+    "step": 4,
+    "kind": "archi",
+    "id": 55
+  },
+  {
+    "name": "Boulgourvil le Lointain",
+    "step": 4,
+    "kind": "archi",
+    "id": 56
+  },
+  {
+    "name": "Tofumanchou l'Empereur",
+    "step": 4,
+    "kind": "archi",
+    "id": 57
+  },
+  {
+    "name": "Arachitik la Souffreteuse",
+    "step": 4,
+    "kind": "archi",
+    "id": 58
+  },
+  {
+    "name": "Pioustone le Problème",
+    "step": 4,
+    "kind": "archi",
+    "id": 59
+  },
+  {
+    "name": "Pioulbrineur le Mercenaire",
+    "step": 4,
+    "kind": "archi",
+    "id": 60
+  },
+  {
+    "name": "Pioulette la Coquine",
+    "step": 4,
+    "kind": "archi",
+    "id": 61
+  },
+  {
+    "name": "Pioukas la Plante",
+    "step": 4,
+    "kind": "archi",
+    "id": 62
+  },
+  {
+    "name": "Pioussokrim le Délétère",
+    "step": 4,
+    "kind": "archi",
+    "id": 63
+  },
+  {
+    "name": "Craraboss le Féérique",
+    "step": 4,
+    "kind": "archi",
+    "id": 64
+  },
+  {
+    "name": "Larvonika l'Instrument",
+    "step": 4,
+    "kind": "archi",
+    "id": 65
+  },
+  {
+    "name": "Pioufe la Maquillée",
+    "step": 4,
+    "kind": "archi",
+    "id": 66
+  },
+  {
+    "name": "Tofuldebeu l'Explosif",
+    "step": 4,
+    "kind": "archi",
+    "id": 67
+  },
+  {
+    "name": "Tofurapin le Pétri",
+    "step": 4,
+    "kind": "archi",
+    "id": 68
+  },
+  {
+    "name": "Chamchie le Difficile",
+    "step": 4,
+    "kind": "archi",
+    "id": 69
+  },
+  {
+    "name": "Pissdane l'Insipide",
+    "step": 4,
+    "kind": "archi",
+    "id": 70
+  },
+  {
+    "name": "Araknay la Galopante",
+    "step": 4,
+    "kind": "archi",
+    "id": 71
+  },
+  {
+    "name": "Bandapar l'exclu",
+    "step": 5,
+    "kind": "archi",
+    "id": 72
+  },
+  {
+    "name": "Roz la Magicienne",
+    "step": 5,
+    "kind": "archi",
+    "id": 73
+  },
+  {
+    "name": "Gelanal le Huileux",
+    "step": 5,
+    "kind": "archi",
+    "id": 74
+  },
+  {
+    "name": "Kwoanneur le Frimeur",
+    "step": 5,
+    "kind": "archi",
+    "id": 75
+  },
+  {
+    "name": "Larchimaide la poussée",
+    "step": 5,
+    "kind": "archi",
+    "id": 76
+  },
+  {
+    "name": "Boufdégou le Refoulant",
+    "step": 5,
+    "kind": "archi",
+    "id": 77
+  },
+  {
+    "name": "Kolforthe l'Indécollable",
+    "step": 5,
+    "kind": "archi",
+    "id": 78
+  },
+  {
+    "name": "Geloliaine l'Aérien",
+    "step": 5,
+    "kind": "archi",
+    "id": 79
+  },
+  {
+    "name": "Larvapstrè le Subjectif",
+    "step": 5,
+    "kind": "archi",
+    "id": 80
+  },
+  {
+    "name": "Serpistol l'Illustre",
+    "step": 5,
+    "kind": "archi",
+    "id": 81
+  },
+  {
+    "name": "Tiwa'Missou le Gateux",
+    "step": 5,
+    "kind": "archi",
+    "id": 82
+  },
+  {
+    "name": "Boudur le Raide",
+    "step": 5,
+    "kind": "archi",
+    "id": 83
+  },
+  {
+    "name": "Tiwalpé le Dévêtu",
+    "step": 5,
+    "kind": "archi",
+    "id": 84
+  },
+  {
+    "name": "Tiwoflan le Lâche",
+    "step": 5,
+    "kind": "archi",
+    "id": 85
+  },
+  {
+    "name": "Tour le Vice",
+    "step": 5,
+    "kind": "archi",
+    "id": 86
+  },
+  {
+    "name": "Bandson le Tonitruant",
+    "step": 5,
+    "kind": "archi",
+    "id": 87
+  },
+  {
+    "name": "Gobstiniais le Têtu",
+    "step": 5,
+    "kind": "archi",
+    "id": 88
+  },
+  {
+    "name": "Nodkoku le Trahi",
+    "step": 5,
+    "kind": "archi",
+    "id": 89
+  },
+  {
+    "name": "Tikosto le Mousse",
+    "step": 5,
+    "kind": "archi",
+    "id": 90
+  },
+  {
+    "name": "Trukul le Lent",
+    "step": 5,
+    "kind": "archi",
+    "id": 91
+  },
+  {
+    "name": "Sangria le Fruité",
+    "step": 6,
+    "kind": "archi",
+    "id": 92
+  },
+  {
+    "name": "Champayr le Disjoncté",
+    "step": 6,
+    "kind": "archi",
+    "id": 93
+  },
+  {
+    "name": "Étoilette la Bouchée",
+    "step": 6,
+    "kind": "archi",
+    "id": 94
+  },
+  {
+    "name": "Vampunor le Glacial",
+    "step": 6,
+    "kind": "archi",
+    "id": 95
+  },
+  {
+    "name": "Bilvoezé le Bonimenteur",
+    "step": 6,
+    "kind": "archi",
+    "id": 96
+  },
+  {
+    "name": "Bi le Partageur",
+    "step": 6,
+    "kind": "archi",
+    "id": 97
+  },
+  {
+    "name": "Bistou le Quêteur",
+    "step": 6,
+    "kind": "archi",
+    "id": 98
+  },
+  {
+    "name": "Bistou le Rieur",
+    "step": 6,
+    "kind": "archi",
+    "id": 99
+  },
+  {
+    "name": "Chevaustine le Reconstruit",
+    "step": 6,
+    "kind": "archi",
+    "id": 100
+  },
+  {
+    "name": "Milipussien le Géant",
+    "step": 6,
+    "kind": "archi",
+    "id": 101
+  },
+  {
+    "name": "Boostif l'Affamé",
+    "step": 6,
+    "kind": "archi",
+    "id": 102
+  },
+  {
+    "name": "Preskapwal le Tendancieux",
+    "step": 6,
+    "kind": "archi",
+    "id": 103
+  },
+  {
+    "name": "Chonstip la Passagère",
+    "step": 6,
+    "kind": "archi",
+    "id": 104
+  },
+  {
+    "name": "Torthur la Lutte",
+    "step": 6,
+    "kind": "archi",
+    "id": 105
+  },
+  {
+    "name": "Wabbitud le Constant",
+    "step": 6,
+    "kind": "archi",
+    "id": 106
+  },
+  {
+    "name": "Porfavor le Quémandeur",
+    "step": 6,
+    "kind": "archi",
+    "id": 107
+  },
+  {
+    "name": "Robiolego l'Assemblé",
+    "step": 6,
+    "kind": "archi",
+    "id": 108
+  },
+  {
+    "name": "Bouflet le Puéril",
+    "step": 6,
+    "kind": "archi",
+    "id": 109
+  },
+  {
+    "name": "Cromikay le Néophyte",
+    "step": 6,
+    "kind": "archi",
+    "id": 110
+  },
+  {
+    "name": "Tortenssia la Fleurie",
+    "step": 6,
+    "kind": "archi",
+    "id": 111
+  },
+  {
+    "name": "Bambouské le Camouflé",
+    "step": 7,
+    "kind": "archi",
+    "id": 112
+  },
+  {
+    "name": "Corpat le Vampire",
+    "step": 7,
+    "kind": "archi",
+    "id": 113
+  },
+  {
+    "name": "Pichduitre le Totem",
+    "step": 7,
+    "kind": "archi",
+    "id": 114
+  },
+  {
+    "name": "Pichdourse le Puissant",
+    "step": 7,
+    "kind": "archi",
+    "id": 115
+  },
+  {
+    "name": "Pichtoire l'Erudit",
+    "step": 7,
+    "kind": "archi",
+    "id": 116
+  },
+  {
+    "name": "Pichakoté le Dégoûtant",
+    "step": 7,
+    "kind": "archi",
+    "id": 117
+  },
+  {
+    "name": "Tortorak le Cornu",
+    "step": 7,
+    "kind": "archi",
+    "id": 118
+  },
+  {
+    "name": "Maître Amboat le Moqueur",
+    "step": 7,
+    "kind": "archi",
+    "id": 119
+  },
+  {
+    "name": "Robocoop l'Échangé",
+    "step": 7,
+    "kind": "archi",
+    "id": 120
+  },
+  {
+    "name": "Fourapin le Chaud",
+    "step": 7,
+    "kind": "archi",
+    "id": 121
+  },
+  {
+    "name": "Milipatte la Griffe",
+    "step": 7,
+    "kind": "archi",
+    "id": 122
+  },
+  {
+    "name": "Minoskour le Sauveur",
+    "step": 7,
+    "kind": "archi",
+    "id": 123
+  },
+  {
+    "name": "Neufedur le Flottant",
+    "step": 7,
+    "kind": "archi",
+    "id": 124
+  },
+  {
+    "name": "Tortilleur le Coulé",
+    "step": 7,
+    "kind": "archi",
+    "id": 125
+  },
+  {
+    "name": "Bwormage le Respectueux",
+    "step": 7,
+    "kind": "archi",
+    "id": 126
+  },
+  {
+    "name": "Wagnagnah le Sanglant",
+    "step": 7,
+    "kind": "archi",
+    "id": 127
+  },
+  {
+    "name": "Crognan le Barbare",
+    "step": 7,
+    "kind": "archi",
+    "id": 128
+  },
+  {
+    "name": "Rostensyl la Cuisinière",
+    "step": 7,
+    "kind": "archi",
+    "id": 129
+  },
+  {
+    "name": "Minsinistre l'Elu",
+    "step": 7,
+    "kind": "archi",
+    "id": 130
+  },
+  {
+    "name": "Barchwork le Multicolore",
+    "step": 7,
+    "kind": "archi",
+    "id": 131
+  },
+  {
+    "name": "Champayt l'Odorant",
+    "step": 8,
+    "kind": "archi",
+    "id": 132
+  },
+  {
+    "name": "Chamflay le Ballonné",
+    "step": 8,
+    "kind": "archi",
+    "id": 133
+  },
+  {
+    "name": "Chamdblé le Cultivé",
+    "step": 8,
+    "kind": "archi",
+    "id": 134
+  },
+  {
+    "name": "Craquetuss le Piquant",
+    "step": 8,
+    "kind": "archi",
+    "id": 135
+  },
+  {
+    "name": "Mandalo l'Aqueuse",
+    "step": 8,
+    "kind": "archi",
+    "id": 136
+  },
+  {
+    "name": "Mallopiée l'Épineuse",
+    "step": 8,
+    "kind": "archi",
+    "id": 137
+  },
+  {
+    "name": "Garsim le Mort",
+    "step": 8,
+    "kind": "archi",
+    "id": 138
+  },
+  {
+    "name": "Draglida la Disparue",
+    "step": 8,
+    "kind": "archi",
+    "id": 139
+  },
+  {
+    "name": "Gelaviv le Glaçon",
+    "step": 8,
+    "kind": "archi",
+    "id": 140
+  },
+  {
+    "name": "Watdogue le Bien Nommé",
+    "step": 8,
+    "kind": "archi",
+    "id": 141
+  },
+  {
+    "name": "Chafalfer l'Optimiste",
+    "step": 8,
+    "kind": "archi",
+    "id": 142
+  },
+  {
+    "name": "Crakmitaine le Faucheur",
+    "step": 8,
+    "kind": "archi",
+    "id": 143
+  },
+  {
+    "name": "Bworkasse le Dégoûtant",
+    "step": 8,
+    "kind": "archi",
+    "id": 144
+  },
+  {
+    "name": "Abrakroc l'Edenté",
+    "step": 8,
+    "kind": "archi",
+    "id": 145
+  },
+  {
+    "name": "Krapahut le Randonneur",
+    "step": 8,
+    "kind": "archi",
+    "id": 146
+  },
+  {
+    "name": "Scapé l'Epée",
+    "step": 8,
+    "kind": "archi",
+    "id": 147
+  },
+  {
+    "name": "Scarfayss le Balafré",
+    "step": 8,
+    "kind": "archi",
+    "id": 148
+  },
+  {
+    "name": "Scarouarze l'Epopée",
+    "step": 8,
+    "kind": "archi",
+    "id": 149
+  },
+  {
+    "name": "Scaramel le Fondant",
+    "step": 8,
+    "kind": "archi",
+    "id": 150
+  },
+  {
+    "name": "Ribibi le Cher",
+    "step": 8,
+    "kind": "archi",
+    "id": 151
+  },
+  {
+    "name": "Blorie l'Assourdissante",
+    "step": 9,
+    "kind": "archi",
+    "id": 152
+  },
+  {
+    "name": "Blordur l'Infect",
+    "step": 9,
+    "kind": "archi",
+    "id": 153
+  },
+  {
+    "name": "Bloporte le Veule",
+    "step": 9,
+    "kind": "archi",
+    "id": 154
+  },
+  {
+    "name": "Blof l'Apathique",
+    "step": 9,
+    "kind": "archi",
+    "id": 155
+  },
+  {
+    "name": "Boombata le Garde",
+    "step": 9,
+    "kind": "archi",
+    "id": 156
+  },
+  {
+    "name": "Farlon l'Enfant",
+    "step": 9,
+    "kind": "archi",
+    "id": 157
+  },
+  {
+    "name": "Scaratyn l'Huître",
+    "step": 9,
+    "kind": "archi",
+    "id": 158
+  },
+  {
+    "name": "Chaffoin le Sournois",
+    "step": 9,
+    "kind": "archi",
+    "id": 159
+  },
+  {
+    "name": "Larvomatik le Propre",
+    "step": 9,
+    "kind": "archi",
+    "id": 160
+  },
+  {
+    "name": "Tronkoneuz la Tranchante",
+    "step": 9,
+    "kind": "archi",
+    "id": 161
+  },
+  {
+    "name": "Abrakadnuzar",
+    "step": 9,
+    "kind": "archi",
+    "id": 162
+  },
+  {
+    "name": "Chafemal le Bagarreur",
+    "step": 9,
+    "kind": "archi",
+    "id": 163
+  },
+  {
+    "name": "Crolnareff l'Exilé",
+    "step": 9,
+    "kind": "archi",
+    "id": 164
+  },
+  {
+    "name": "Radoutable le Craint",
+    "step": 9,
+    "kind": "archi",
+    "id": 165
+  },
+  {
+    "name": "Scorpitène l'Enflammé",
+    "step": 9,
+    "kind": "archi",
+    "id": 166
+  },
+  {
+    "name": "Dragnoute l'Irascible",
+    "step": 9,
+    "kind": "archi",
+    "id": 167
+  },
+  {
+    "name": "Bulsavon le Gonflé",
+    "step": 9,
+    "kind": "archi",
+    "id": 168
+  },
+  {
+    "name": "Crustterus l'Organique",
+    "step": 9,
+    "kind": "archi",
+    "id": 169
+  },
+  {
+    "name": "Crustensyl le Pragmatique",
+    "step": 9,
+    "kind": "archi",
+    "id": 170
+  },
+  {
+    "name": "Cruskof le Rustre",
+    "step": 9,
+    "kind": "archi",
+    "id": 171
+  },
+  {
+    "name": "Crusmeyer le Pervers",
+    "step": 10,
+    "kind": "archi",
+    "id": 172
+  },
+  {
+    "name": "Forboyar l'Enigmatique",
+    "step": 10,
+    "kind": "archi",
+    "id": 173
+  },
+  {
+    "name": "Floriste la Cannibale",
+    "step": 10,
+    "kind": "archi",
+    "id": 174
+  },
+  {
+    "name": "Arabord la Cruche",
+    "step": 10,
+    "kind": "archi",
+    "id": 175
+  },
+  {
+    "name": "Grandilok le Clameur",
+    "step": 10,
+    "kind": "archi",
+    "id": 176
+  },
+  {
+    "name": "Wokènrôl le Danseur",
+    "step": 10,
+    "kind": "archi",
+    "id": 177
+  },
+  {
+    "name": "Cavordemal le Sorcier",
+    "step": 10,
+    "kind": "archi",
+    "id": 178
+  },
+  {
+    "name": "Aboudbra le Porteur",
+    "step": 10,
+    "kind": "archi",
+    "id": 179
+  },
+  {
+    "name": "Ameur la Laide",
+    "step": 10,
+    "kind": "archi",
+    "id": 180
+  },
+  {
+    "name": "Codenlgaz le Problème",
+    "step": 10,
+    "kind": "archi",
+    "id": 181
+  },
+  {
+    "name": "Ginsenk le Stimulant",
+    "step": 10,
+    "kind": "archi",
+    "id": 182
+  },
+  {
+    "name": "Kiroyal le Sirupeux",
+    "step": 10,
+    "kind": "archi",
+    "id": 183
+  },
+  {
+    "name": "Let le Rond",
+    "step": 10,
+    "kind": "archi",
+    "id": 184
+  },
+  {
+    "name": "Nelvin le Boulet",
+    "step": 10,
+    "kind": "archi",
+    "id": 185
+  },
+  {
+    "name": "Nipulnislip l'Exhibitionniste",
+    "step": 10,
+    "kind": "archi",
+    "id": 186
+  },
+  {
+    "name": "Osuxion le Vampirique",
+    "step": 10,
+    "kind": "archi",
+    "id": 187
+  },
+  {
+    "name": "Susbewl l'Hypocrite",
+    "step": 10,
+    "kind": "archi",
+    "id": 188
+  },
+  {
+    "name": "Koktèle le Secoué",
+    "step": 10,
+    "kind": "archi",
+    "id": 189
+  },
+  {
+    "name": "Chafmarcel le Fêtard",
+    "step": 10,
+    "kind": "archi",
+    "id": 190
+  },
+  {
+    "name": "Chalan le Commerçant",
+    "step": 10,
+    "kind": "archi",
+    "id": 191
+  },
+  {
+    "name": "Ramitant le Dilettante",
+    "step": 11,
+    "kind": "archi",
+    "id": 192
+  },
+  {
+    "name": "Doktopuss le Maléfique",
+    "step": 11,
+    "kind": "archi",
+    "id": 193
+  },
+  {
+    "name": "Germinol l'Indigent",
+    "step": 11,
+    "kind": "archi",
+    "id": 194
+  },
+  {
+    "name": "Koalastrof la Naturelle",
+    "step": 11,
+    "kind": "archi",
+    "id": 195
+  },
+  {
+    "name": "Ouature la Mobile",
+    "step": 11,
+    "kind": "archi",
+    "id": 196
+  },
+  {
+    "name": "Ouassébo l'Esthète",
+    "step": 11,
+    "kind": "archi",
+    "id": 197
+  },
+  {
+    "name": "Ouashouash l'Exubérant",
+    "step": 11,
+    "kind": "archi",
+    "id": 198
+  },
+  {
+    "name": "Palmito le Menteur",
+    "step": 11,
+    "kind": "archi",
+    "id": 199
+  },
+  {
+    "name": "Palmiche le Serein",
+    "step": 11,
+    "kind": "archi",
+    "id": 200
+  },
+  {
+    "name": "Palmiflette le Convivial",
+    "step": 11,
+    "kind": "archi",
+    "id": 201
+  },
+  {
+    "name": "Sampi l'Eternel",
+    "step": 11,
+    "kind": "archi",
+    "id": 202
+  },
+  {
+    "name": "Abrakildas le Vénérable",
+    "step": 11,
+    "kind": "archi",
+    "id": 203
+  },
+  {
+    "name": "Cramikaz le Suicidaire",
+    "step": 11,
+    "kind": "archi",
+    "id": 204
+  },
+  {
+    "name": "Koko la Violente",
+    "step": 11,
+    "kind": "archi",
+    "id": 205
+  },
+  {
+    "name": "Chafrit le Barbare",
+    "step": 11,
+    "kind": "archi",
+    "id": 206
+  },
+  {
+    "name": "Craquetou le Fissuré",
+    "step": 11,
+    "kind": "archi",
+    "id": 207
+  },
+  {
+    "name": "Maître Champeur le Sabreur",
+    "step": 11,
+    "kind": "archi",
+    "id": 208
+  },
+  {
+    "name": "Grenuche la Gentille",
+    "step": 11,
+    "kind": "archi",
+    "id": 209
+  },
+  {
+    "name": "Kannibal le Lecteur",
+    "step": 11,
+    "kind": "archi",
+    "id": 210
+  },
+  {
+    "name": "Kapota la Fraise",
+    "step": 11,
+    "kind": "archi",
+    "id": 211
+  },
+  {
+    "name": "Kannémik le Maigre",
+    "step": 12,
+    "kind": "archi",
+    "id": 212
+  },
+  {
+    "name": "Kannisterik le Forcené",
+    "step": 12,
+    "kind": "archi",
+    "id": 213
+  },
+  {
+    "name": "Sarkastik l'Incompris",
+    "step": 12,
+    "kind": "archi",
+    "id": 214
+  },
+  {
+    "name": "Palmbytch la Bronzée",
+    "step": 12,
+    "kind": "archi",
+    "id": 215
+  },
+  {
+    "name": "Ratlbol l'Aigri",
+    "step": 12,
+    "kind": "archi",
+    "id": 216
+  },
+  {
+    "name": "Ougaould le Parasite",
+    "step": 12,
+    "kind": "archi",
+    "id": 217
+  },
+  {
+    "name": "Corboyard l'Enigmatique",
+    "step": 12,
+    "kind": "archi",
+    "id": 218
+  },
+  {
+    "name": "Kwaké le Piraté",
+    "step": 12,
+    "kind": "archi",
+    "id": 219
+  },
+  {
+    "name": "Kwakwatique le Trempé",
+    "step": 12,
+    "kind": "archi",
+    "id": 220
+  },
+  {
+    "name": "Kwakamole l'Appétissant",
+    "step": 12,
+    "kind": "archi",
+    "id": 221
+  },
+  {
+    "name": "Kwakolak le Chocolaté",
+    "step": 12,
+    "kind": "archi",
+    "id": 222
+  },
+  {
+    "name": "Porsalé le Râleur",
+    "step": 12,
+    "kind": "archi",
+    "id": 223
+  },
+  {
+    "name": "Dragioli le Succulent",
+    "step": 12,
+    "kind": "archi",
+    "id": 224
+  },
+  {
+    "name": "Vetaurine l'Énergisé",
+    "step": 12,
+    "kind": "archi",
+    "id": 225
+  },
+  {
+    "name": "Moumoute la Douce",
+    "step": 12,
+    "kind": "archi",
+    "id": 226
+  },
+  {
+    "name": "Parapadkouï l'Émasculé",
+    "step": 12,
+    "kind": "archi",
+    "id": 227
+  },
+  {
+    "name": "Serpistule le Purulent",
+    "step": 12,
+    "kind": "archi",
+    "id": 228
+  },
+  {
+    "name": "Bebetto l'Intellectuel",
+    "step": 12,
+    "kind": "archi",
+    "id": 229
+  },
+  {
+    "name": "Akaka le Souillé",
+    "step": 12,
+    "kind": "archi",
+    "id": 230
+  },
+  {
+    "name": "Rauligo le Sale",
+    "step": 12,
+    "kind": "archi",
+    "id": 231
+  },
+  {
+    "name": "Caboume l'Artilleur",
+    "step": 13,
+    "kind": "archi",
+    "id": 232
+  },
+  {
+    "name": "Tilolo la Bien Moulée",
+    "step": 13,
+    "kind": "archi",
+    "id": 233
+  },
+  {
+    "name": "Nakuneuye le Borgne",
+    "step": 13,
+    "kind": "archi",
+    "id": 234
+  },
+  {
+    "name": "Chiendanlémin l'Illusionniste",
+    "step": 13,
+    "kind": "archi",
+    "id": 235
+  },
+  {
+    "name": "Dragstayr le Fonceur",
+    "step": 13,
+    "kind": "archi",
+    "id": 236
+  },
+  {
+    "name": "Dragmoclaiss le Fataliste",
+    "step": 13,
+    "kind": "archi",
+    "id": 237
+  },
+  {
+    "name": "Dragkouine la Déguisée",
+    "step": 13,
+    "kind": "archi",
+    "id": 238
+  },
+  {
+    "name": "Dragnostik le Sceptique",
+    "step": 13,
+    "kind": "archi",
+    "id": 239
+  },
+  {
+    "name": "Koamaembair le Coulant",
+    "step": 13,
+    "kind": "archi",
+    "id": 240
+  },
+  {
+    "name": "Koakofrui le Confit",
+    "step": 13,
+    "kind": "archi",
+    "id": 241
+  },
+  {
+    "name": "Koaskette la Chapelière",
+    "step": 13,
+    "kind": "archi",
+    "id": 242
+  },
+  {
+    "name": "Koarmit la Batracienne",
+    "step": 13,
+    "kind": "archi",
+    "id": 243
+  },
+  {
+    "name": "Ratéhaifaim le Professeur",
+    "step": 13,
+    "kind": "archi",
+    "id": 244
+  },
+  {
+    "name": "Sparoket le Lanceur",
+    "step": 13,
+    "kind": "archi",
+    "id": 245
+  },
+  {
+    "name": "Fanlabiz le Véloce",
+    "step": 13,
+    "kind": "archi",
+    "id": 246
+  },
+  {
+    "name": "Fandanleuil le Précis",
+    "step": 13,
+    "kind": "archi",
+    "id": 247
+  },
+  {
+    "name": "Fantoch le Pantin",
+    "step": 13,
+    "kind": "archi",
+    "id": 248
+  },
+  {
+    "name": "Fantrask la Rêveuse",
+    "step": 13,
+    "kind": "archi",
+    "id": 249
+  },
+  {
+    "name": "Barebourd le Comte",
+    "step": 13,
+    "kind": "archi",
+    "id": 250
+  },
+  {
+    "name": "Nerdeubeu le Flagellant",
+    "step": 13,
+    "kind": "archi",
+    "id": 251
+  },
+  {
+    "name": "Crok le Beau",
+    "step": 14,
+    "kind": "archi",
+    "id": 252
+  },
+  {
+    "name": "Toufou le Benêt",
+    "step": 14,
+    "kind": "archi",
+    "id": 253
+  },
+  {
+    "name": "Crathdogue le Cruel",
+    "step": 14,
+    "kind": "archi",
+    "id": 254
+  },
+  {
+    "name": "Alhoui le Répondeur",
+    "step": 14,
+    "kind": "archi",
+    "id": 255
+  },
+  {
+    "name": "Pantacour le Long",
+    "step": 14,
+    "kind": "archi",
+    "id": 256
+  },
+  {
+    "name": "Orfélyre le Charmeur",
+    "step": 14,
+    "kind": "archi",
+    "id": 257
+  },
+  {
+    "name": "Félyssion la Gourmande",
+    "step": 14,
+    "kind": "archi",
+    "id": 258
+  },
+  {
+    "name": "Kanibière l'Encordée",
+    "step": 14,
+    "kind": "archi",
+    "id": 259
+  },
+  {
+    "name": "Kanasukr le Mielleux",
+    "step": 14,
+    "kind": "archi",
+    "id": 260
+  },
+  {
+    "name": "Mufguedin le Suprême",
+    "step": 14,
+    "kind": "archi",
+    "id": 261
+  },
+  {
+    "name": "Muloufok l'Hilarant",
+    "step": 14,
+    "kind": "archi",
+    "id": 262
+  },
+  {
+    "name": "Bonpake le Chavireur",
+    "step": 14,
+    "kind": "archi",
+    "id": 263
+  },
+  {
+    "name": "Kido l'Âtre",
+    "step": 14,
+    "kind": "archi",
+    "id": 264
+  },
+  {
+    "name": "Kilimanj'haro le Grimpeur",
+    "step": 14,
+    "kind": "archi",
+    "id": 265
+  },
+  {
+    "name": "Larvaloeil l'Émue",
+    "step": 14,
+    "kind": "archi",
+    "id": 266
+  },
+  {
+    "name": "Souristiti l'Immortalisée",
+    "step": 14,
+    "kind": "archi",
+    "id": 267
+  },
+  {
+    "name": "Bourde le Maladroit",
+    "step": 14,
+    "kind": "archi",
+    "id": 268
+  },
+  {
+    "name": "Fouflay le Retombé",
+    "step": 14,
+    "kind": "archi",
+    "id": 269
+  },
+  {
+    "name": "Dragonienne l'Econome",
+    "step": 14,
+    "kind": "archi",
+    "id": 270
+  },
+  {
+    "name": "Guerrite le Veilleur",
+    "step": 14,
+    "kind": "archi",
+    "id": 271
+  },
+  {
+    "name": "Lichangora l'Immaculée",
+    "step": 15,
+    "kind": "archi",
+    "id": 272
+  },
+  {
+    "name": "Craquecrac l'Endurant",
+    "step": 15,
+    "kind": "archi",
+    "id": 273
+  },
+  {
+    "name": "Warkolad l'Etreinte",
+    "step": 15,
+    "kind": "archi",
+    "id": 274
+  },
+  {
+    "name": "Inopenope le Négatif",
+    "step": 15,
+    "kind": "archi",
+    "id": 275
+  },
+  {
+    "name": "Abrakanette l'Encapsulé",
+    "step": 15,
+    "kind": "archi",
+    "id": 276
+  },
+  {
+    "name": "Tétonée la Plantureuse",
+    "step": 15,
+    "kind": "archi",
+    "id": 277
+  },
+  {
+    "name": "Fossamoel le Juteux",
+    "step": 15,
+    "kind": "archi",
+    "id": 278
+  },
+  {
+    "name": "Gloubibou le Gars",
+    "step": 15,
+    "kind": "archi",
+    "id": 279
+  },
+  {
+    "name": "Koasossyal le Psychopathe",
+    "step": 15,
+    "kind": "archi",
+    "id": 280
+  },
+  {
+    "name": "Pékeutar le Tireur",
+    "step": 15,
+    "kind": "archi",
+    "id": 281
+  },
+  {
+    "name": "Piradain le Pingre",
+    "step": 15,
+    "kind": "archi",
+    "id": 282
+  },
+  {
+    "name": "Abraklette le Fondant",
+    "step": 15,
+    "kind": "archi",
+    "id": 283
+  },
+  {
+    "name": "Koamag'oel le Défiguré",
+    "step": 15,
+    "kind": "archi",
+    "id": 284
+  },
+  {
+    "name": "Meuroup le Prêtre",
+    "step": 15,
+    "kind": "archi",
+    "id": 285
+  },
+  {
+    "name": "Rooroku l'Imposant",
+    "step": 15,
+    "kind": "archi",
+    "id": 286
+  },
+  {
+    "name": "Dragdikal le Décisif",
+    "step": 15,
+    "kind": "archi",
+    "id": 287
+  },
+  {
+    "name": "Dragobert le Monarque",
+    "step": 15,
+    "kind": "archi",
+    "id": 288
+  },
+  {
+    "name": "Diskord le Belliqueux",
+    "step": 15,
+    "kind": "archi",
+    "id": 289
+  },
+  {
+    "name": "Brouste l'Humiliant",
+    "step": 15,
+    "kind": "archi",
+    "id": 290
+  },
+  {
+    "name": "Bitoven le Musicien",
+    "step": 15,
+    "kind": "archi",
+    "id": 291
+  },
+  {
+    "name": "Ecorfé la Vive",
+    "step": 16,
+    "kind": "archi",
+    "id": 292
+  },
+  {
+    "name": "Floanna la Blonde",
+    "step": 16,
+    "kind": "archi",
+    "id": 293
+  },
+  {
+    "name": "Koalvissie le Chauve",
+    "step": 16,
+    "kind": "archi",
+    "id": 294
+  },
+  {
+    "name": "Koalaboi le Calorifère",
+    "step": 16,
+    "kind": "archi",
+    "id": 295
+  },
+  {
+    "name": "Mamakomou l'Âge",
+    "step": 16,
+    "kind": "archi",
+    "id": 296
+  },
+  {
+    "name": "Momikonos la Bandelette",
+    "step": 16,
+    "kind": "archi",
+    "id": 297
+  },
+  {
+    "name": "Bouliver le Géant",
+    "step": 16,
+    "kind": "archi",
+    "id": 298
+  },
+  {
+    "name": "Wara l'Amer",
+    "step": 16,
+    "kind": "archi",
+    "id": 299
+  },
+  {
+    "name": "Gastroth la Contagieuse",
+    "step": 16,
+    "kind": "archi",
+    "id": 300
+  },
+  {
+    "name": "Guerumoth le Collant",
+    "step": 16,
+    "kind": "archi",
+    "id": 301
+  },
+  {
+    "name": "Tourbiket le Virevoletant",
+    "step": 16,
+    "kind": "archi",
+    "id": 302
+  },
+  {
+    "name": "Abrakine le Sombre",
+    "step": 16,
+    "kind": "archi",
+    "id": 303
+  },
+  {
+    "name": "Dragminster le Magicien",
+    "step": 16,
+    "kind": "archi",
+    "id": 304
+  },
+  {
+    "name": "Drageaufol la Joyeuse",
+    "step": 16,
+    "kind": "archi",
+    "id": 305
+  },
+  {
+    "name": "Dragtarus le Bellâtre",
+    "step": 16,
+    "kind": "archi",
+    "id": 306
+  },
+  {
+    "name": "Draquetteur le Voleur",
+    "step": 16,
+    "kind": "archi",
+    "id": 307
+  },
+  {
+    "name": "Fangshui la Dysorthographiée",
+    "step": 16,
+    "kind": "archi",
+    "id": 308
+  },
+  {
+    "name": "Pétarfoutu le Mouillé",
+    "step": 16,
+    "kind": "archi",
+    "id": 309
+  },
+  {
+    "name": "Drakolage le Tentateur",
+    "step": 16,
+    "kind": "archi",
+    "id": 310
+  },
+  {
+    "name": "Faufoll la Joyeuse",
+    "step": 16,
+    "kind": "archi",
+    "id": 311
+  },
+  {
+    "name": "Bigbadaboum l'Élémentaire",
+    "step": 17,
+    "kind": "archi",
+    "id": 312
+  },
+  {
+    "name": "Maître Koantik le Théoricien",
+    "step": 17,
+    "kind": "archi",
+    "id": 313
+  },
+  {
+    "name": "Poolopo la Traditionnelle",
+    "step": 17,
+    "kind": "archi",
+    "id": 314
+  },
+  {
+    "name": "Trooyé l'Oxydé",
+    "step": 17,
+    "kind": "archi",
+    "id": 315
+  },
+  {
+    "name": "Seripoth l'Ennemi",
+    "step": 17,
+    "kind": "archi",
+    "id": 316
+  },
+  {
+    "name": "Kaskapointhe la Couverte",
+    "step": 17,
+    "kind": "archi",
+    "id": 317
+  },
+  {
+    "name": "Toutouf le Velu",
+    "step": 17,
+    "kind": "archi",
+    "id": 318
+  },
+  {
+    "name": "Abrinos le Clair",
+    "step": 17,
+    "kind": "archi",
+    "id": 319
+  },
+  {
+    "name": "Don Kizoth l'Obstiné",
+    "step": 17,
+    "kind": "archi",
+    "id": 320
+  },
+  {
+    "name": "Chamiléro le Malchanceux",
+    "step": 17,
+    "kind": "archi",
+    "id": 321
+  },
+  {
+    "name": "Crachefouxtre le Surpris",
+    "step": 17,
+    "kind": "archi",
+    "id": 322
+  },
+  {
+    "name": "Tromplamor le Survivant",
+    "step": 17,
+    "kind": "archi",
+    "id": 323
+  },
+  {
+    "name": "Chamoute le Duveteux",
+    "step": 17,
+    "kind": "archi",
+    "id": 324
+  },
+  {
+    "name": "Tsucékoi la Colporteuse",
+    "step": 17,
+    "kind": "archi",
+    "id": 325
+  },
+  {
+    "name": "Tambouille le Gastronome",
+    "step": 17,
+    "kind": "archi",
+    "id": 326
+  },
+  {
+    "name": "Champoul l'Illuminé",
+    "step": 17,
+    "kind": "archi",
+    "id": 327
+  },
+  {
+    "name": "Champolyon le Polyglotte",
+    "step": 17,
+    "kind": "archi",
+    "id": 328
+  },
+  {
+    "name": "Champmé le Méchant",
+    "step": 17,
+    "kind": "archi",
+    "id": 329
+  },
+  {
+    "name": "Onabuémangé la Rassasiée",
+    "step": 17,
+    "kind": "archi",
+    "id": 330
+  },
+  {
+    "name": "Jiankor le Radoteur",
+    "step": 17,
+    "kind": "archi",
+    "id": 331
+  },
+  {
+    "name": "Tronquette la Réduite",
+    "step": 18,
+    "kind": "archi",
+    "id": 332
+  },
+  {
+    "name": "Roy le Merlin",
+    "step": 18,
+    "kind": "archi",
+    "id": 333
+  },
+  {
+    "name": "Madgang le Docteur",
+    "step": 18,
+    "kind": "archi",
+    "id": 334
+  },
+  {
+    "name": "Bakaglace le Congelé",
+    "step": 18,
+    "kind": "archi",
+    "id": 335
+  },
+  {
+    "name": "Kaonucléair l'Instable",
+    "step": 18,
+    "kind": "archi",
+    "id": 336
+  },
+  {
+    "name": "Tsumani l'Inondeur",
+    "step": 18,
+    "kind": "archi",
+    "id": 337
+  },
+  {
+    "name": "Kralamoure Géant",
+    "step": 19,
+    "kind": "boss",
+    "id": 338
+  }
+]
