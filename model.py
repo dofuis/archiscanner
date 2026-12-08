@@ -32,7 +32,7 @@ class Store:
     def __init__(self, path=STATE_FILE):
         self.path = path
         self.state = {
-            "version": 2, "language": "English", "areas": {}, "sessions": {},
+            "version": 2, "language": "Français", "areas": {}, "sessions": {},
             "links": {}, "pending": None,
         }
         if path.exists():

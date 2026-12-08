@@ -1,44 +1,64 @@
 # ArchiScanner
 
-Windows desktop scanner that counts visible soul stones in the French Dofus Unity inventory or bank. You can review the results locally and optionally send them to an ongoing MetaMob quest. The interface is available in English and French.
+ArchiScanner est une application Windows pour compter les pierres d’âme visibles dans l’inventaire ou la banque de Dofus Unity en français, puis vérifier et synchroniser les quantités avec une quête MetaMob. Elle automatise la recherche des monstres et évite de recompter chaque pierre à la main. L’interface est disponible en français et en anglais ; le français est la langue par défaut pour les nouvelles installations.
 
-## Run on Windows
+**[Télécharger la dernière version](https://github.com/dofuis/archiscanner/releases/latest) · [English](README.en.md)**
 
-Download the Windows `ArchiScanner.exe` asset from [GitHub Releases](https://github.com/dofuis/archiscanner/releases) and double-click it. The executable includes Python and its dependencies. It stores scans, overlay positions, and portrait downloads under `%LOCALAPPDATA%\ArchiScanner`. API keys are stored separately in Windows Credential Manager.
+## Ce que fait l’application
 
-## Run from source
+- Lance une recherche Dofus pour chaque archimonstre, boss et étape sélectionnés.
+- Compte les pierres d’âme et les quantités affichées dans la grille visible, sans faire défiler l’inventaire.
+- Enregistre les scans et permet de les reprendre, de les vérifier ou de les corriger.
+- Compare les quantités scannées au stock d’une quête MetaMob, signale les monstres absents de la quête et affiche un aperçu avant envoi.
+- Permet de remplacer le stock MetaMob par le total scanné (zéros compris) ou d’ajouter ce total au stock existant.
 
-Install Python 3.12 for Windows, including the Python Launcher. In PowerShell, open the extracted ArchiScanner folder and run:
+Si votre inventaire réel ne correspond plus à MetaMob, vous pouvez rescanner vos pierres et remplacer les quantités de la quête à partir du résultat vérifié, au lieu de ressaisir chaque archimonstre manuellement.
+
+## Télécharger et lancer sous Windows
+
+Téléchargez `ArchiScanner.exe` depuis les [dernières versions](https://github.com/dofuis/archiscanner/releases/latest), puis double-cliquez sur le fichier. L’exécutable contient Python et ses dépendances. Les scans, positions des zones et portraits téléchargés sont enregistrés dans `%LOCALAPPDATA%\ArchiScanner`. La clé API est conservée séparément dans le Gestionnaire d’identifiants Windows.
+
+### Lancer depuis le code source
+
+Installez Python 3.12 pour Windows avec le lanceur Python. Dans PowerShell, ouvrez le dossier ArchiScanner et lancez :
 
 ```powershell
 py -m pip install -r requirements.txt
 py app.py
 ```
 
-You can double-click `run.bat` for later launches.
+Pour les lancements suivants, vous pouvez aussi double-cliquer sur `run.bat`.
 
-## Connect to MetaMob
+## Connecter MetaMob
 
-On the welcome screen, open MetaMob and go to **Settings → API Key**. Generate or copy your key, paste it into ArchiScanner, and click **Connect and continue**. You can also connect with a key already saved in Windows Credential Manager or continue offline for local scanning.
+Sur l’écran d’accueil, ouvrez MetaMob, puis **Paramètres → Clé API**. Générez ou copiez votre clé, collez-la dans ArchiScanner, puis cliquez sur **Connecter et continuer**. Vous pouvez aussi utiliser une clé déjà enregistrée dans le Gestionnaire d’identifiants Windows ou scanner hors ligne sans compte MetaMob.
 
-Monster portraits load as you browse scan results and previews. The image cache is local and excluded from Git.
+## Premier scan
 
-## First scan
+1. Cliquez sur **Positionner les zones de scan** à l’écran de configuration ou sur **Ajuster les zones** dans le panneau flottant. Placez la zone dorée sur le champ de recherche modifiable et ajustez la zone verte autour de toute la grille visible. Cliquez sur **Terminé** pour enregistrer les zones.
+2. Créez un scan nommé avec les archimonstres, les boss ou les deux, puis choisissez les étapes de quête. Cliquez sur **Démarrer le scan**. L’application clique sur le champ de recherche de Dofus et compte les pierres et leurs quantités visibles. Gardez le champ et la grille visibles : le scan ne fait pas défiler l’inventaire.
+3. Mettez le scan en pause depuis le panneau flottant, puis reprenez une session enregistrée ou modifiez la sélection. **Mettre à jour** remplace les quantités vérifiées, **Ajouter** les cumule et **Ignorer les anciens résultats** recommence avec un compte vide.
+4. Ouvrez un scan enregistré pour voir ses quantités d’archimonstres et de boss, le reprendre ou passer à MetaMob. Une quantité visible égale à zéro est un résultat scanné ; un monstre non scanné n’a pas de ligne.
+5. Connectez votre clé API, choisissez une quête en cours par serveur et personnage, puis sélectionnez les scans à envoyer, même partiels. L’aperçu montre les quantités **Actuelles**, **Scannées** et **Après envoi**, et signale les monstres absents de la quête. **Remplacer les quantités** remplace le stock MetaMob par le total scanné, zéros compris. **Ajouter au stock** ajoute le total scanné aux quantités existantes.
 
-1. Click **Position scan areas** on the setup screen or **Adjust areas** in the floating panel. Move each box by its center and resize from an edge or corner. Center the gold box on the editable search text and fit the green box around the complete visible grid. Click **Done** to save both areas and let clicks pass through.
-2. Create a named scan with archimonsters, bosses or both and the quest steps you want. Open **Quest steps** to change the default selection. Click **Start scan**, and the app clicks the Dofus search field for you. Keep the grid and the search field visible. The scanner counts visible stones and stack quantities without scrolling.
-3. Use the floating **Pause** button, open a saved session to resume, or change the scan selection. Returning to a previously scanned selection shows its checkpoint and offers to resume or start it again. Close the floating panel or click **Hide scanner** to pause and hide both boxes. Use **Show scanner** to bring them back. **Update** replaces rechecked monster counts, **Add** sums them, and **Discard earlier counts** starts the selection with an empty count.
-4. Click a saved scan to see its archimonster and boss counts, resume scanning, or continue to MetaMob. Use **Delete scan** on that scan’s details page to remove it. A visible zero is a scanned result. An unscanned monster has no row.
-5. Connect with your MetaMob API key and choose an ongoing quest by server and character name. Select any saved scans with results, including partial scans. Click any scan in the sync list to inspect its contents. The preview shows the **Current**, **Scanned**, and **After sending** counts and flags monsters missing from the selected quest. **Replace counts** sets MetaMob to the scanned total, including zero. **Add to stock** adds that total to the current MetaMob counts. Set the number of parallel quests on MetaMob.
+La progression des sessions et la position des zones sont enregistrées dans `data/state.json`. Après avoir rouvert l’application, cliquez sur **Reprendre** pour continuer. La clé MetaMob est conservée dans le Gestionnaire d’identifiants Windows. Si une synchronisation est interrompue, l’aperçu permet de réessayer avec les mêmes quantités finales.
 
-Session progress and overlay positions are stored in `data/state.json`. Reopening the app requires clicking **Resume** before it starts typing. The MetaMob key is stored with Windows Credential Manager. An interrupted sync can retry the same final quantities from the preview.
+Les modèles d’icônes fournis ont été vérifiés à partir des captures d’inventaire disponibles. Les autres thèmes Dofus, variantes de pierres, échelles d’interface et dispositions de banque nécessitent une vérification en jeu.
 
-The included icon templates were verified against the supplied inventory screenshots. Other Dofus themes, stone variants, UI scales and bank layouts need live verification.
+## À venir
 
-## Support link
+La prochaine mise à jour portera sur la prise en charge du scan des archimonstres et des boss dans d’autres langues de Dofus.
 
-The **Support** button opens [ArchiScanner on Ko-fi](https://ko-fi.com/nix818) in your browser.
+## Soutenir le projet
 
-## Build the Windows executable
+Le bouton **Soutenir** ouvre [ArchiScanner sur Ko-fi](https://ko-fi.com/nix818).
 
-Run `build-windows.bat` on 64-bit Windows with Python 3.12. It installs the build dependencies in `.venv` and creates `dist/ArchiScanner.exe`. The build includes app assets and excludes local state and cached portraits.
+## Créer l’exécutable Windows
+
+Sur Windows 64 bits avec Python 3.12, lancez `build-windows.bat`. Le script installe les dépendances de compilation dans `.venv` et crée `dist/ArchiScanner.exe`, sans inclure les données locales ni le cache des portraits.
+
+## Avertissement
+
+- Ce projet est un outil indépendant et non officiel, sans affiliation avec Ankama ou MetaMob.
+- Vous êtes responsable de l’utilisation des fonctions d’automatisation et de scan ainsi que du respect des règles du jeu et des plateformes.
+- Utilisez cet outil à vos risques. Les mainteneurs ne sont pas responsables des problèmes liés aux comptes, aux données ou aux services.
