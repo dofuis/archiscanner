@@ -3,6 +3,8 @@ import ctypes
 import sys
 from ctypes import wintypes
 from pathlib import PureWindowsPath
+from math import ceil
+from time import monotonic
 
 import keyring
 import pyautogui
@@ -39,6 +41,9 @@ WIN.GetAncestor.restype = wintypes.HWND
 ROLE = Qt.ItemDataRole.UserRole
 APP_ICON = ROOT / "assets" / "archiscanner.png"
 SUPPORT_URL = "https://ko-fi.com/nix818"
+SEARCH_SETTLE_MS = 2100
+POLL_INTERVAL_MS = 220
+NOMINAL_SECONDS_PER_MONSTER = 3.0
 STYLE = """
 QWidget { background:#202126; color:#f2f2e9; font:14px 'Segoe UI'; }
 QLabel#title { font-size:30px; font-weight:bold; color:#f0cb72; }
@@ -141,6 +146,8 @@ class App(QWidget):
         self.welcomed = False
         self.counter = StoneCounter()
         self.running = self.editing = False
+        self.run_started_at = None
+        self.run_start_cursor = 0
         self.timer = QTimer(self, singleShot=True)
         self.timer.timeout.connect(self.tick)
         self.setWindowTitle("ArchiScanner")
@@ -459,6 +466,8 @@ class App(QWidget):
         self.progress = QProgressBar()
         page.addWidget(self.scan_status)
         page.addWidget(self.progress)
+        self.scan_eta = self.label()
+        page.addWidget(self.scan_eta)
         page.addWidget(self.label(t(
             "The scanner clicks the search field for you. Keep both areas clear of other windows.",
             "Le scanner clique dans le champ de recherche. Gardez les deux zones dégagées."
@@ -725,6 +734,8 @@ class App(QWidget):
             self.set_overlay_visible(True)
         self.go(1)
         self.running = True
+        self.run_started_at = monotonic()
+        self.run_start_cursor = self.session["cursor"]
         self.phase = "target"
         self.run_button.setText("Pause")
         self.status(self.tr("Finding Dofus…", "Recherche de Dofus…"))
@@ -766,7 +777,42 @@ class App(QWidget):
                                   t("Start scan", "Lancer le scan"))
         self.review_button.setEnabled(bool(self.session["counts"]))
         self.scan_sync_button.setEnabled(bool(self.session["counts"]))
-        self.status(self.scan_position(self.session))
+        eta = self.scan_eta_text()
+        self.scan_eta.setText(eta)
+        self.status(f"{self.scan_position(self.session)} · {eta}")
+
+    @staticmethod
+    def format_duration(seconds):
+        seconds = max(0, ceil(seconds))
+        hours, remainder = divmod(seconds, 3600)
+        minutes, seconds = divmod(remainder, 60)
+        if hours:
+            return f"{hours} h {minutes} min"
+        if minutes:
+            return f"{minutes} min {seconds} s"
+        return f"{seconds} s"
+
+    def scan_eta_text(self):
+        session = self.session
+        if session is None:
+            return ""
+        queue_length = len(session["queue"])
+        cursor = session["cursor"]
+        rate = float(session.get("seconds_per_monster", NOMINAL_SECONDS_PER_MONSTER))
+        completed_this_run = cursor - self.run_start_cursor
+        if self.running and self.run_started_at is not None and completed_this_run > 0:
+            elapsed = monotonic() - self.run_started_at
+            if elapsed > 0:
+                rate = elapsed / completed_this_run
+                session["seconds_per_monster"] = rate
+        total = self.format_duration(queue_length * rate)
+        remaining = self.format_duration(max(0, queue_length - cursor) * rate)
+        t = self.tr
+        if cursor >= queue_length:
+            return t(f"Estimated total: ~{total} · Complete",
+                     f"Durée totale estimée : ~{total} · Terminé")
+        return t(f"Estimated total: ~{total} · Remaining: ~{remaining}",
+                 f"Durée totale estimée : ~{total} · Restant : ~{remaining}")
 
     def paste(self, name):
         clipboard = QApplication.clipboard()
@@ -832,7 +878,7 @@ class App(QWidget):
                 self.search_before = capture(search)
                 self.paste(row["name"])
                 self.phase = "settle"
-                self.timer.start(2850)
+                self.timer.start(SEARCH_SETTLE_MS)
                 return
             self.restore_clipboard()
             image = capture(scan_rect)
@@ -846,18 +892,18 @@ class App(QWidget):
                 self.frame = image
                 self.attempts = 0
                 self.phase = "read"
-                self.timer.start(220)
+                self.timer.start(POLL_INTERVAL_MS)
                 return
             if image.shape != self.frame.shape or abs(image.astype("float32") - self.frame).mean() > 1:
                 self.frame = image
                 self.attempts += 1
                 if self.attempts >= 10:
                     raise ValueError(t("Results did not settle.", "Les résultats changent encore."))
-                self.timer.start(220)
+                self.timer.start(POLL_INTERVAL_MS)
                 return
             record(self.session, self.counter.count(image, row["kind"]))
-            self.store.save()
             self.progress_update()
+            self.store.save()
             if self.session["cursor"] == len(self.session["queue"]):
                 self.showNormal()
                 self.review()

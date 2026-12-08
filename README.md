@@ -35,8 +35,13 @@ Sur l’écran d’accueil, ouvrez MetaMob, puis **Paramètres → Clé API**. G
 
 ## Premier scan
 
-1. Cliquez sur **Positionner les zones de scan** à l’écran de configuration ou sur **Ajuster les zones** dans le panneau flottant. Placez la zone dorée sur le champ de recherche modifiable et ajustez la zone verte autour de toute la grille visible. Cliquez sur **Terminé** pour enregistrer les zones.
+1. Cliquez sur **Positionner les zones de scan** à l’écran de configuration ou sur **Ajuster les zones** dans le panneau flottant. Déplacez chaque cadre par son centre et redimensionnez-le par un bord ou un coin. Placez le cadre doré sur le champ de recherche modifiable et le cadre vert autour de toute la grille visible. Cliquez sur **Terminé** pour enregistrer les zones.
+
+   ![GIF montrant comment placer les cadres de scan dans Dofus](assets/guides/position-boxes.gif)
+
 2. Créez un scan nommé avec les archimonstres, les boss ou les deux, puis choisissez les étapes de quête. Cliquez sur **Démarrer le scan**. L’application clique sur le champ de recherche de Dofus et compte les pierres et leurs quantités visibles. Gardez le champ et la grille visibles : le scan ne fait pas défiler l’inventaire.
+
+   ![GIF montrant l’enregistrement des zones et l’ouverture de l’écran de scan](assets/guides/save-areas.gif)
 3. Mettez le scan en pause depuis le panneau flottant, puis reprenez une session enregistrée ou modifiez la sélection. **Mettre à jour** remplace les quantités vérifiées, **Ajouter** les cumule et **Ignorer les anciens résultats** recommence avec un compte vide.
 4. Ouvrez un scan enregistré pour voir ses quantités d’archimonstres et de boss, le reprendre ou passer à MetaMob. Une quantité visible égale à zéro est un résultat scanné ; un monstre non scanné n’a pas de ligne.
 5. Connectez votre clé API, choisissez une quête en cours par serveur et personnage, puis sélectionnez les scans à envoyer, même partiels. L’aperçu montre les quantités **Actuelles**, **Scannées** et **Après envoi**, et signale les monstres absents de la quête. **Remplacer les quantités** remplace le stock MetaMob par le total scanné, zéros compris. **Ajouter au stock** ajoute le total scanné aux quantités existantes.

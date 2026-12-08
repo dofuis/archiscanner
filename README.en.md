@@ -35,8 +35,13 @@ On the welcome screen, open MetaMob and go to **Settings → API Key**. Generate
 
 ## First scan
 
-1. Click **Position scan areas** on the setup screen or **Adjust areas** in the floating panel. Center the gold box on the editable search field and fit the green box around the complete visible grid. Click **Done** to save both areas.
+1. Click **Position scan areas** on the setup screen or **Adjust areas** in the floating panel. Move each frame by its center and resize it from an edge or corner. Place the gold frame over the editable search field and fit the green frame around the complete visible grid. Click **Done** to save both areas.
+
+   ![GIF showing how to position the scan frames in Dofus](assets/guides/position-boxes.gif)
+
 2. Create a named scan with archimonsters, bosses, or both, then choose the quest steps. Click **Start scan**. The app clicks the Dofus search field and counts visible stones and their quantities. Keep the field and grid visible; the scan does not scroll the inventory.
+
+   ![GIF showing the saved scan areas and the scan screen](assets/guides/save-areas.gif)
 3. Pause from the floating panel, resume a saved session, or change the selection. **Update** replaces rechecked counts, **Add** sums them, and **Discard earlier counts** starts with an empty count.
 4. Open a saved scan to see its archimonster and boss counts, resume it, or continue to MetaMob. A visible zero is a scanned result; an unscanned monster has no row.
 5. Connect your API key, choose an ongoing quest by server and character, and select scans to send, including partial scans. The preview shows **Current**, **Scanned**, and **After sending** counts and flags monsters missing from the quest. **Replace counts** replaces MetaMob stock with the scanned total, including zero. **Add to stock** adds the scanned total to current counts.
