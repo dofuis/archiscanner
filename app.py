@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (
     QAbstractItemView, QApplication, QButtonGroup, QCheckBox, QComboBox, QDialog, QFormLayout, QGridLayout, QHeaderView, QHBoxLayout,
     QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox,
     QProgressBar, QPushButton, QScrollArea, QSizePolicy, QStackedWidget, QTableWidget,
-    QTableWidgetItem, QToolButton, QVBoxLayout, QWidget,
+    QTableWidgetItem, QStyle, QToolButton, QVBoxLayout, QWidget,
 )
 
 from metamob import MetaMob, name_key
@@ -44,6 +44,11 @@ SUPPORT_URL = "https://ko-fi.com/nix818"
 SEARCH_SETTLE_MS = 2100
 POLL_INTERVAL_MS = 220
 NOMINAL_SECONDS_PER_MONSTER = 3.0
+NEXT_ACTION_COLOR = "#49c9b2"
+MIN_SCAN_SPEED = 0.8
+MAX_SCAN_SPEED = 1.2
+SCAN_SPEED_STEP = 0.1
+START_COUNTDOWN_SECONDS = 3
 STYLE = """
 QWidget { background:#202126; color:#f2f2e9; font:14px 'Segoe UI'; }
 QLabel#title { font-size:30px; font-weight:bold; color:#f0cb72; }
@@ -79,6 +84,8 @@ QPushButton:hover { background:#414450; }
 QPushButton#operation:checked { color:#ffe2a2; background:#4a3a29; border:2px solid #d5b16b; }
 QPushButton#primary { background:#e8ae3a; color:#251e12; font-weight:bold; }
 QPushButton#primary:hover { background:#f1d48e; }
+QPushButton#next { background:#49c9b2; color:#10221e; border:1px solid #75e0cd; font-weight:bold; }
+QPushButton#next:hover { background:#77dfcf; }
 QPushButton#danger { background:#452a29; color:#ffd9d0; border-color:#80534d; }
 QPushButton#danger:hover { background:#643b37; }
 QPushButton#support { background:#571e31; color:#fff3f6; border-color:#ef506e; font-weight:bold; }
@@ -148,6 +155,11 @@ class App(QWidget):
         self.running = self.editing = False
         self.run_started_at = None
         self.run_start_cursor = 0
+        try:
+            self.scan_speed = min(MAX_SCAN_SPEED, max(
+                MIN_SCAN_SPEED, float(self.state.get("scan_speed", 1.0))))
+        except (TypeError, ValueError):
+            self.scan_speed = 1.0
         self.timer = QTimer(self, singleShot=True)
         self.timer.timeout.connect(self.tick)
         self.setWindowTitle("ArchiScanner")
@@ -164,7 +176,9 @@ class App(QWidget):
         self.panel = ScanPanel(None, Qt.WindowType.Tool | Qt.WindowType.WindowStaysOnTopHint)
         self.panel.owner = self
         self.panel.setWindowTitle("ArchiScanner")
-        self.panel_layout = QHBoxLayout(self.panel)
+        self.panel_layout = QVBoxLayout(self.panel)
+        self.panel_layout.setContentsMargins(6, 4, 6, 4)
+        self.panel_layout.setSpacing(4)
         self.layout = QVBoxLayout(self)
         self.layout.setContentsMargins(24, 20, 24, 20)
         self.layout.setSpacing(12)
@@ -181,13 +195,16 @@ class App(QWidget):
     def session(self):
         return self.sessions.get(self.active)
 
-    def button(self, label, callback, primary=False, *, role="", hint=""):
-        if primary or role == "support":
-            button = AccentButton(label, "#e8ae3a" if primary else "#ff4165", resting=0.43 if role == "support" else 0)
+    def button(self, label, callback, primary=False, *, role="", hint="", icon=None, next_step=False):
+        if primary or role == "support" or next_step:
+            color = NEXT_ACTION_COLOR if next_step else "#e8ae3a" if primary else "#ff4165"
+            button = AccentButton(label, color, resting=0.43 if role == "support" else 0)
         else:
             button = QPushButton(label)
             button.setCursor(Qt.CursorShape.PointingHandCursor)
-        button.setObjectName("primary" if primary else role)
+        button.setObjectName("next" if next_step else "primary" if primary else role)
+        if icon is not None:
+            button.setIcon(QApplication.style().standardIcon(icon))
         if hint:
             button.setToolTip(hint)
         button.clicked.connect(callback)
@@ -244,13 +261,46 @@ class App(QWidget):
         self.sync_page()
         self.welcome_page()
         self.panel_status = self.label()
-        self.panel_status.setWordWrap(False)
-        self.panel_status.setFixedWidth(156)
-        self.adjust_button = self.button(t("Adjust areas", "Régler les zones"), self.adjust)
-        self.run_button = self.button(t("Resume", "Reprendre"), self.toggle, True)
-        open_app = self.button(t("Open app", "Ouvrir l’application"), self.open_from_panel)
-        for widget in (self.panel_status, self.adjust_button, self.run_button, open_app):
-            self.panel_layout.addWidget(widget)
+        self.panel_status.setWordWrap(True)
+        self.panel_status.setMinimumWidth(300)
+        self.panel_status.setMaximumWidth(430)
+        self.panel_eta = self.label(name="hint")
+        self.panel_eta.setMinimumWidth(118)
+        self.panel_eta.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        status_row = QWidget()
+        status_layout = QHBoxLayout(status_row)
+        status_layout.setContentsMargins(2, 0, 2, 0)
+        status_layout.setSpacing(8)
+        status_layout.addWidget(self.panel_status, 1)
+        status_layout.addWidget(self.panel_eta)
+        controls_row = QWidget()
+        controls_layout = QHBoxLayout(controls_row)
+        controls_layout.setContentsMargins(0, 0, 0, 0)
+        controls_layout.setSpacing(6)
+        self.adjust_button = self.button(t("Adjust areas", "Régler les zones"), self.adjust,
+                                         icon=QStyle.StandardPixmap.SP_FileDialogDetailedView,
+                                         next_step=True)
+        self.run_button = self.button(t("Resume", "Reprendre"), self.toggle, True,
+                                      icon=QStyle.StandardPixmap.SP_MediaPlay,
+                                      hint=t("Pause or resume from this mini-window.",
+                                             "Mettez en pause ou reprenez depuis cette mini-fenêtre."))
+        self.speed_slower = self.button("−", lambda: self.change_scan_speed(-SCAN_SPEED_STEP),
+                                        hint=t("Decrease scan speed.", "Ralentir le scan."))
+        self.speed_slower.setAccessibleName(t("Decrease scan speed", "Ralentir le scan"))
+        self.speed_label = self.label()
+        self.speed_label.setMinimumWidth(104)
+        self.speed_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.speed_faster = self.button("+", lambda: self.change_scan_speed(SCAN_SPEED_STEP),
+                                        hint=t("Increase scan speed.", "Accélérer le scan."))
+        self.speed_faster.setAccessibleName(t("Increase scan speed", "Accélérer le scan"))
+        open_app = self.button(t("Open app", "Ouvrir l’application"), self.open_from_panel,
+                               icon=QStyle.StandardPixmap.SP_DialogOpenButton)
+        for widget in (self.adjust_button, self.run_button, self.speed_slower,
+                       self.speed_label, self.speed_faster, open_app):
+            controls_layout.addWidget(widget)
+        self.update_speed_label()
+        self.panel_layout.addWidget(status_row)
+        self.panel_layout.addWidget(controls_row)
         self.go(0 if self.welcomed else 4)
         self.status(t("Ready", "Prêt"))
 
@@ -415,7 +465,9 @@ class App(QWidget):
         page.addLayout(legend)
         page.addWidget(self.button(t("Position scan areas", "Positionner les zones"), self.adjust,
                                    hint=t("Drag the frames, resize their edges, then click Done.",
-                                          "Déplacez les cadres, redimensionnez-les puis cliquez sur Terminé.")))
+                                          "Déplacez les cadres, redimensionnez-les puis cliquez sur Terminé."),
+                                   icon=QStyle.StandardPixmap.SP_FileDialogDetailedView,
+                                   next_step=True))
         self.scan_name = QLineEdit()
         self.scan_name.setPlaceholderText(t("Scan name, e.g. Inventory – Banana",
                                             "Nom du scan, p. ex. Inventaire – Banana"))
@@ -424,7 +476,8 @@ class App(QWidget):
         self.fields = self.selection_fields(page, ["archi"], range(1, 20))
         self.create_button = self.button(t("Create scan", "Créer le scan"), self.create, True,
                                          hint=t("Save this selection and open the scan controls.",
-                                                "Enregistrer cette sélection et ouvrir les commandes du scan."))
+                                                "Enregistrer cette sélection et ouvrir les commandes du scan."),
+                                         icon=QStyle.StandardPixmap.SP_FileDialogNewFolder)
         self.selection_hint = self.label(name="hint")
         page.addWidget(self.selection_hint)
         page.addWidget(self.create_button)
@@ -433,11 +486,13 @@ class App(QWidget):
             for box in group.values():
                 box.toggled.connect(self.update_selection_hint)
         self.update_selection_hint()
-        page.addWidget(self.label(t("Saved sessions", "Sessions enregistrées"), "stage"))
+        page.addWidget(self.label(t("Saved sessions · most recently scanned first",
+                                    "Sessions enregistrées · scan le plus récent en premier"), "stage"))
         self.saved = QListWidget()
-        self.saved.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Ignored)
-        self.saved.setMinimumHeight(78)
+        self.saved.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+        self.saved.setMinimumHeight(170)
         self.saved.setIconSize(QSize(40, 24))
+        self.saved.setUniformItemSizes(True)
         self.saved.itemClicked.connect(self.open_saved)
         self.saved.itemActivated.connect(self.open_saved)
         page.addWidget(self.saved, 1)
@@ -474,20 +529,27 @@ class App(QWidget):
         )))
         self.start_button = self.button(t("Start scan", "Lancer le scan"), self.resume, True,
                                         hint=t("The scanner types each monster name and counts visible soul stones.",
-                                               "Le scanner saisit chaque nom et compte les pierres d’âme visibles."))
+                                               "Le scanner saisit chaque nom et compte les pierres d’âme visibles."),
+                                        icon=QStyle.StandardPixmap.SP_MediaPlay)
         page.addWidget(self.start_button)
-        page.addWidget(self.button(t("Pause", "Pause"), self.pause))
+        page.addWidget(self.button(t("Pause", "Pause"), self.pause,
+                                   icon=QStyle.StandardPixmap.SP_MediaPause))
         page.addWidget(self.button(t("Change monster selection", "Modifier la sélection de monstres"), self.reselect,
                                    hint=t("Switch monster types or quest steps. Saved selections keep their place.",
-                                          "Changez de type ou d’étape. Chaque sélection conserve sa progression.")))
-        self.review_button = self.button(t("Review results", "Voir les résultats"), self.review)
+                                          "Changez de type ou d’étape. Chaque sélection conserve sa progression."),
+                                   icon=QStyle.StandardPixmap.SP_FileDialogListView))
+        self.review_button = self.button(t("Review results", "Voir les résultats"), self.review,
+                                         icon=QStyle.StandardPixmap.SP_FileDialogInfoView,
+                                         next_step=True)
         navigation = QHBoxLayout()
         navigation.addWidget(self.review_button)
         self.scan_sync_button = self.button(t("Continue to MetaMob", "Continuer vers MetaMob"),
-                                            lambda: self.go(3), True)
+                                            lambda: self.go(3),
+                                            icon=QStyle.StandardPixmap.SP_ArrowForward)
         navigation.addWidget(self.scan_sync_button)
         page.addLayout(navigation)
-        page.addWidget(self.button(t("Back to sessions", "Retour aux sessions"), lambda: self.go(0)))
+        page.addWidget(self.button(t("Back to sessions", "Retour aux sessions"), lambda: self.go(0),
+                                   icon=QStyle.StandardPixmap.SP_ArrowBack))
         page.addStretch()
 
     def review_page(self):
@@ -502,15 +564,20 @@ class App(QWidget):
         self.results.setMinimumHeight(115)
         page.addWidget(self.results, 1)
         row = QHBoxLayout()
-        row.addWidget(self.button(t("Resume / scan controls", "Reprendre / commandes du scan"), lambda: self.go(1)))
+        row.addWidget(self.button(t("Resume / scan controls", "Reprendre / commandes du scan"), lambda: self.go(1),
+                                  icon=QStyle.StandardPixmap.SP_MediaPlay))
         self.review_sync = self.button(t("Continue to MetaMob", "Continuer vers MetaMob"),
-                                       lambda: self.go(3), True)
+                                       lambda: self.go(3),
+                                       icon=QStyle.StandardPixmap.SP_ArrowForward,
+                                       next_step=True)
         row.addWidget(self.review_sync)
         page.addLayout(row)
         footer = QHBoxLayout()
-        footer.addWidget(self.button(t("Saved scans", "Scans enregistrés"), lambda: self.go(0)))
+        footer.addWidget(self.button(t("Saved scans", "Scans enregistrés"), lambda: self.go(0),
+                                     icon=QStyle.StandardPixmap.SP_DirOpenIcon))
         footer.addStretch()
-        footer.addWidget(self.button(t("Delete scan", "Supprimer le scan"), self.delete_session, role="danger"))
+        footer.addWidget(self.button(t("Delete scan", "Supprimer le scan"), self.delete_session,
+                                     role="danger", icon=QStyle.StandardPixmap.SP_TrashIcon))
         page.addLayout(footer)
 
     def go(self, index):
@@ -524,7 +591,7 @@ class App(QWidget):
         self.run_button.setEnabled(index != 4 and self.session is not None and not self.editing and self.overlay_visible)
         if index == 0:
             self.saved.clear()
-            for key, item in reversed(list(self.sessions.items())):
+            for key, item in self.recent_sessions():
                 row = QListWidgetItem(f"{item['name']} · {item['cursor']}/{len(item['queue'])}\n{self.scan_totals(item)}")
                 row.setData(ROLE, key)
                 self.saved.addItem(row)
@@ -539,11 +606,11 @@ class App(QWidget):
                                           f"Quêtes en cours : {len(self.quests)}")
                                         if self.quests else self.no_quests())
 
-    def status(self, message):
-        self.panel_status.setToolTip(message)
-        self.panel_status.setText(self.panel_status.fontMetrics().elidedText(
-            message, Qt.TextElideMode.ElideRight, self.panel_status.width()
-        ))
+    def status(self, message, *, panel_message=None):
+        panel_message = panel_message or message
+        self.panel_status.setToolTip(panel_message)
+        self.panel_status.setText(panel_message)
+        self.panel_eta.setText(self.remaining_time_text())
         self.scan_status.setText(message)
         self.panel.adjustSize()
 
@@ -616,6 +683,14 @@ class App(QWidget):
             position += f" · {t('Next', 'Suivant')} {CATALOG[queue[cursor]]['name']}"
         return position
 
+    def recent_sessions(self):
+        items = list(self.sessions.items())
+        return [item for _, item in sorted(
+            enumerate(items),
+            key=lambda indexed: (float(indexed[1][1].get("last_scanned_at") or 0), indexed[0]),
+            reverse=True,
+        )]
+
     def reselect(self):
         self.pause()
         t = self.tr
@@ -623,8 +698,11 @@ class App(QWidget):
         dialog.setWindowTitle(t("Change selection", "Modifier la sélection"))
         layout = QVBoxLayout(dialog)
         fields = self.selection_fields(layout, self.session["kinds"], self.session["steps"])
-        layout.addWidget(self.button(t("Apply selection", "Appliquer la sélection"), dialog.accept))
-        layout.addWidget(self.button(t("Cancel", "Annuler"), dialog.reject))
+        layout.addWidget(self.button(t("Apply selection", "Appliquer la sélection"), dialog.accept,
+                                     icon=QStyle.StandardPixmap.SP_DialogApplyButton,
+                                     next_step=True))
+        layout.addWidget(self.button(t("Cancel", "Annuler"), dialog.reject,
+                                     icon=QStyle.StandardPixmap.SP_DialogCancelButton))
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
         kinds, steps, queue = self.selection(fields)
@@ -700,6 +778,9 @@ class App(QWidget):
             self.store.save()
         t = self.tr
         self.adjust_button.setText(t("Done", "Terminé") if self.editing else t("Adjust areas", "Régler les zones"))
+        icon = (QStyle.StandardPixmap.SP_DialogApplyButton if self.editing else
+                QStyle.StandardPixmap.SP_FileDialogDetailedView)
+        self.adjust_button.setIcon(QApplication.style().standardIcon(icon))
         self.run_button.setEnabled(self.session is not None and not self.editing)
         self.status(t("Drag or resize, then click Done", "Déplacez ou redimensionnez, puis cliquez sur Terminé")
                     if self.editing else t("Areas saved", "Zones enregistrées"))
@@ -711,6 +792,7 @@ class App(QWidget):
             self.status(self.tr("Paused", "En pause"))
         self.running = False
         self.run_button.setText(self.tr("Resume", "Reprendre"))
+        self.run_button.setIcon(QApplication.style().standardIcon(QStyle.StandardPixmap.SP_MediaPlay))
 
     def toggle(self):
         if self.running:
@@ -734,11 +816,16 @@ class App(QWidget):
             self.set_overlay_visible(True)
         self.go(1)
         self.running = True
-        self.run_started_at = monotonic()
+        self.run_started_at = None
         self.run_start_cursor = self.session["cursor"]
-        self.phase = "target"
+        self.phase = "countdown"
+        self.countdown_deadline = monotonic() + START_COUNTDOWN_SECONDS
         self.run_button.setText("Pause")
-        self.status(self.tr("Finding Dofus…", "Recherche de Dofus…"))
+        self.run_button.setIcon(QApplication.style().standardIcon(QStyle.StandardPixmap.SP_MediaPause))
+        self.status(self.tr(
+            f"Starting in {START_COUNTDOWN_SECONDS} seconds · Switch to Dofus and clear the scan areas.",
+            f"Démarrage dans {START_COUNTDOWN_SECONDS} secondes · Passez sur Dofus et dégagez les zones de scan."
+        ))
         self.showMinimized()
         self.panel.show()
         if not self.clear_panel_from_areas():
@@ -747,7 +834,7 @@ class App(QWidget):
             self.warn(self.tr("Move the floating panel away from the scan areas.",
                               "Éloignez le panneau flottant des zones du scan."))
             return
-        self.timer.start(350)
+        self.timer.start(1000)
 
     def clear_panel_from_areas(self):
         frame = self.panel.frameGeometry()
@@ -767,6 +854,7 @@ class App(QWidget):
         return False
 
     def progress_update(self):
+        self.update_scan_rate()
         self.progress.setRange(0, len(self.session["queue"]))
         self.progress.setValue(self.session["cursor"])
         t = self.tr
@@ -779,7 +867,7 @@ class App(QWidget):
         self.scan_sync_button.setEnabled(bool(self.session["counts"]))
         eta = self.scan_eta_text()
         self.scan_eta.setText(eta)
-        self.status(f"{self.scan_position(self.session)} · {eta}")
+        self.status(self.scan_position(self.session), panel_message=self.panel_scan_position())
 
     @staticmethod
     def format_duration(seconds):
@@ -792,19 +880,27 @@ class App(QWidget):
             return f"{minutes} min {seconds} s"
         return f"{seconds} s"
 
+    def scan_rate(self):
+        session = self.session
+        if session is None:
+            return NOMINAL_SECONDS_PER_MONSTER / self.scan_speed
+        return float(session.get("seconds_per_monster", NOMINAL_SECONDS_PER_MONSTER / self.scan_speed))
+
+    def update_scan_rate(self):
+        if not self.running or self.run_started_at is None or self.session is None:
+            return
+        completed = self.session["cursor"] - self.run_start_cursor
+        elapsed = monotonic() - self.run_started_at
+        if completed > 0 and elapsed > 0:
+            self.session["seconds_per_monster"] = elapsed / completed
+
     def scan_eta_text(self):
         session = self.session
         if session is None:
             return ""
         queue_length = len(session["queue"])
         cursor = session["cursor"]
-        rate = float(session.get("seconds_per_monster", NOMINAL_SECONDS_PER_MONSTER))
-        completed_this_run = cursor - self.run_start_cursor
-        if self.running and self.run_started_at is not None and completed_this_run > 0:
-            elapsed = monotonic() - self.run_started_at
-            if elapsed > 0:
-                rate = elapsed / completed_this_run
-                session["seconds_per_monster"] = rate
+        rate = self.scan_rate()
         total = self.format_duration(queue_length * rate)
         remaining = self.format_duration(max(0, queue_length - cursor) * rate)
         t = self.tr
@@ -813,6 +909,47 @@ class App(QWidget):
                      f"Durée totale estimée : ~{total} · Terminé")
         return t(f"Estimated total: ~{total} · Remaining: ~{remaining}",
                  f"Durée totale estimée : ~{total} · Restant : ~{remaining}")
+
+    def remaining_time_text(self):
+        session = self.session
+        if session is None:
+            return ""
+        remaining = max(0, len(session["queue"]) - session["cursor"])
+        text = self.format_duration(remaining * self.scan_rate())
+        return self.tr(f"~{text} left", f"~{text} restantes") if remaining else self.tr("Complete", "Terminé")
+
+    def panel_scan_position(self):
+        session = self.session
+        if session is None:
+            return ""
+        cursor = session["cursor"]
+        queue = session["queue"]
+        if cursor < len(queue):
+            name = CATALOG[queue[cursor]]["name"]
+            return f"{cursor + 1}/{len(queue)} · {name}"
+        name = CATALOG[queue[-1]]["name"] if queue else ""
+        return f"{cursor}/{len(queue)} · {name}"
+
+    def update_speed_label(self):
+        self.speed_label.setText(self.tr(f"Speed {self.scan_speed:.1f}×",
+                                         f"Vitesse {self.scan_speed:.1f}×"))
+        self.speed_slower.setEnabled(self.scan_speed > MIN_SCAN_SPEED)
+        self.speed_faster.setEnabled(self.scan_speed < MAX_SCAN_SPEED)
+
+    def change_scan_speed(self, change):
+        previous = self.scan_speed
+        self.scan_speed = round(min(MAX_SCAN_SPEED, max(MIN_SCAN_SPEED, previous + change)), 1)
+        if self.scan_speed == previous:
+            return
+        for session in self.sessions.values():
+            if "seconds_per_monster" in session:
+                session["seconds_per_monster"] *= previous / self.scan_speed
+        self.state["scan_speed"] = self.scan_speed
+        self.update_speed_label()
+        if self.pages.currentIndex() == 1:
+            self.scan_eta.setText(self.scan_eta_text())
+            self.status(self.scan_position(self.session), panel_message=self.panel_scan_position())
+        self.store.save()
 
     def paste(self, name):
         clipboard = QApplication.clipboard()
@@ -838,6 +975,17 @@ class App(QWidget):
             return
         t = self.tr
         try:
+            if self.phase == "countdown":
+                seconds_left = ceil(self.countdown_deadline - monotonic())
+                if seconds_left > 0:
+                    self.status(t(f"Starting in {seconds_left} seconds · Switch to Dofus and clear the scan areas.",
+                                  f"Démarrage dans {seconds_left} secondes · Passez sur Dofus et dégagez les zones de scan."))
+                    self.timer.start(1000)
+                    return
+                self.run_started_at = monotonic()
+                self.run_start_cursor = self.session["cursor"]
+                self.phase = "target"
+                self.status(t("Finding Dofus…", "Recherche de Dofus…"))
             search, grid = (window_rect(self.areas[key]) for key in ("names", "grid"))
             foreground = WIN.GetForegroundWindow()
             starting = self.phase == "target"
@@ -878,7 +1026,7 @@ class App(QWidget):
                 self.search_before = capture(search)
                 self.paste(row["name"])
                 self.phase = "settle"
-                self.timer.start(SEARCH_SETTLE_MS)
+                self.timer.start(round(SEARCH_SETTLE_MS / self.scan_speed))
                 return
             self.restore_clipboard()
             image = capture(scan_rect)
@@ -981,7 +1129,8 @@ class App(QWidget):
         self.connection = self.label(name="hint")
         connect.addWidget(self.connection, 1)
         connect.addWidget(self.key_toggle)
-        connect.addWidget(self.button(t("Refresh quests", "Actualiser les quêtes"), self.refresh_quests))
+        connect.addWidget(self.button(t("Refresh quests", "Actualiser les quêtes"), self.refresh_quests,
+                                      icon=QStyle.StandardPixmap.SP_BrowserReload))
         page.addLayout(connect)
         page.addWidget(self.key)
         self.key.setAccessibleName(t("MetaMob API key", "Clé API MetaMob"))
@@ -1014,25 +1163,55 @@ class App(QWidget):
                                     "Comment modifier les quantités dans MetaMob ?"), "stage"))
         modes = QHBoxLayout()
         self.sync_modes = QButtonGroup(self.scan_choices)
-        for identifier, title, help_text in (
+        for identifier, title, icon, hint in (
             (0, t("Replace counts", "Remplacer les quantités"),
-             t("Set MetaMob to the scanned count, including zero. 5 on MetaMob + a scan of 2 → 2.",
-               "Utilise le total scanné, même zéro. 5 sur MetaMob et 2 scannées → 2.")),
+             QStyle.StandardPixmap.SP_BrowserReload,
+             t("Use only the scanned total.", "Utiliser uniquement le total scanné.")),
             (1, t("Add to stock", "Ajouter au stock"),
-             t("Keep the current stock and add what you scanned. 5 on MetaMob + a scan of 2 → 7.",
-               "Ajoute le total scanné au stock. 5 sur MetaMob et 2 scannées → 7.")),
+             QStyle.StandardPixmap.SP_FileDialogNewFolder,
+             t("Keep the current amount and add the scan.", "Conserver le stock actuel et ajouter le scan.")),
         ):
-            card = QVBoxLayout()
-            button = self.button(title, lambda: None, role="operation", hint=help_text)
+            button = self.button(title, lambda: None, role="operation", hint=hint, icon=icon)
             button.setCheckable(True)
             self.sync_modes.addButton(button, identifier)
-            card.addWidget(button)
-            card.addWidget(self.label(help_text, "hint"))
-            modes.addLayout(card, 1)
+            modes.addWidget(button, 1)
         page.addLayout(modes)
+        page.addWidget(self.label(t(
+            "Example: MetaMob currently has 5 and the scan found 2.",
+            "Exemple : MetaMob contient actuellement 5 pierres et le scan en trouve 2."
+        ), "hint"))
+        self.count_example = QTableWidget(2, 4)
+        self.count_example.setHorizontalHeaderLabels([
+            t("Action", "Action"), t("MetaMob now", "Stock MetaMob"),
+            t("Scanned", "Scanné"), t("After", "Après"),
+        ])
+        self.count_example.verticalHeader().setVisible(False)
+        self.count_example.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.count_example.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
+        self.count_example.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.count_example.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
+        for column in range(1, 4):
+            self.count_example.horizontalHeader().setSectionResizeMode(column, QHeaderView.ResizeMode.Stretch)
+        self.count_example.verticalHeader().setDefaultSectionSize(28)
+        self.count_example.setFixedHeight(92)
+        examples = (
+            (t("Replace counts", "Remplacer"), "5", "2", "2"),
+            (t("Add to stock", "Ajouter"), "5", "2", "7"),
+        )
+        for row, values in enumerate(examples):
+            for column, value in enumerate(values):
+                item = QTableWidgetItem(value)
+                item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+                self.count_example.setItem(row, column, item)
+        self.count_example.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.count_example.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        page.addWidget(self.count_example)
         row = QHBoxLayout()
-        row.addWidget(self.button(t("Back to scan details", "Retour aux détails du scan"), self.review))
-        row.addWidget(self.button(t("Preview changes", "Prévisualiser les modifications"), self.sync, True))
+        row.addWidget(self.button(t("Back to scan details", "Retour aux détails du scan"), self.review,
+                                  icon=QStyle.StandardPixmap.SP_ArrowBack))
+        row.addWidget(self.button(t("Preview changes", "Prévisualiser les modifications"), self.sync,
+                                  icon=QStyle.StandardPixmap.SP_DialogApplyButton,
+                                  next_step=True))
         self.sync_footer.addLayout(row)
 
     def toggle_key_field(self):
@@ -1121,7 +1300,7 @@ class App(QWidget):
         if index >= 0:
             self.quest.setCurrentIndex(index)
         t = self.tr
-        for key, session in reversed(list(self.sessions.items())):
+        for key, session in self.recent_sessions():
             position = f"{session['cursor']}/{len(session['queue'])}"
             eligible = bool(session["counts"])
             label = f"{session['name']} · {position}\n{self.scan_totals(session)}"

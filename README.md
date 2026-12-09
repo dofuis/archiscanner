@@ -39,7 +39,7 @@ Sur l’écran d’accueil, ouvrez MetaMob, puis **Paramètres → Clé API**. G
 
    ![GIF montrant comment placer les cadres de scan dans Dofus](assets/guides/position-boxes.gif)
 
-2. Créez un scan nommé avec les archimonstres, les boss ou les deux, puis choisissez les étapes de quête. Cliquez sur **Démarrer le scan**. L’application clique sur le champ de recherche de Dofus et compte les pierres et leurs quantités visibles. Gardez le champ et la grille visibles : le scan ne fait pas défiler l’inventaire.
+2. Créez un scan nommé avec les archimonstres, les boss ou les deux, puis choisissez les étapes de quête. Cliquez sur **Démarrer le scan**. Un compte à rebours de trois secondes vous laisse passer sur Dofus ; vous pouvez mettre le scan en pause ou régler sa vitesse avec **− / +** dans la mini-fenêtre, de 0,8× à 1,2× la vitesse normale. L’application clique sur le champ de recherche et compte les pierres et leurs quantités visibles. Gardez le champ et la grille visibles : le scan ne fait pas défiler l’inventaire.
 
    ![GIF montrant l’enregistrement des zones et l’ouverture de l’écran de scan](assets/guides/save-areas.gif)
 3. Mettez le scan en pause depuis le panneau flottant, puis reprenez une session enregistrée ou modifiez la sélection. **Mettre à jour** remplace les quantités vérifiées, **Ajouter** les cumule et **Ignorer les anciens résultats** recommence avec un compte vide.

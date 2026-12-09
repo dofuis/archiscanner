@@ -3,6 +3,7 @@ import json
 import os
 import sys
 from pathlib import Path
+from time import time
 from uuid import uuid4
 
 ROOT = Path(__file__).resolve().parent
@@ -33,7 +34,7 @@ class Store:
         self.path = path
         self.state = {
             "version": 2, "language": "Français", "areas": {}, "sessions": {},
-            "links": {}, "pending": None,
+            "links": {}, "pending": None, "scan_speed": 1.0,
         }
         if path.exists():
             stored = json.loads(path.read_text(encoding="utf-8"))
@@ -69,3 +70,4 @@ def record(session, quantity):
     key = session["queue"][session["cursor"]]
     session["counts"] = merge(session["counts"], {key: quantity}, session["mode"])
     session["cursor"] += 1
+    session["last_scanned_at"] = time()

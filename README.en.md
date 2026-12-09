@@ -39,7 +39,7 @@ On the welcome screen, open MetaMob and go to **Settings → API Key**. Generate
 
    ![GIF showing how to position the scan frames in Dofus](assets/guides/position-boxes.gif)
 
-2. Create a named scan with archimonsters, bosses, or both, then choose the quest steps. Click **Start scan**. The app clicks the Dofus search field and counts visible stones and their quantities. Keep the field and grid visible; the scan does not scroll the inventory.
+2. Create a named scan with archimonsters, bosses, or both, then choose the quest steps. Click **Start scan**. A three-second countdown gives you time to switch to Dofus; you can pause/resume or adjust scan speed with **− / +** in the mini-window, from 0.8× to 1.2× normal speed. The app then clicks the Dofus search field and counts visible stones and their quantities. Keep the field and grid visible; the scan does not scroll the inventory.
 
    ![GIF showing the saved scan areas and the scan screen](assets/guides/save-areas.gif)
 3. Pause from the floating panel, resume a saved session, or change the selection. **Update** replaces rechecked counts, **Add** sums them, and **Discard earlier counts** starts with an empty count.
