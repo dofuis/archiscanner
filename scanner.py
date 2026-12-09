@@ -1,5 +1,9 @@
 """Capture and count visible soul stones in the selected grid."""
 import ctypes
+import io
+import os
+import subprocess
+import sys
 from ctypes import wintypes
 from pathlib import Path
 
@@ -10,11 +14,60 @@ from PIL import Image, ImageDraw, ImageFont, ImageGrab
 ASSETS = Path(__file__).parent / "assets"
 USER32 = ctypes.windll.user32
 USER32.GetForegroundWindow.restype = wintypes.HWND
+USER32.GetCursorPos.argtypes = [ctypes.POINTER(wintypes.POINT)]
+USER32.GetCursorPos.restype = wintypes.BOOL
+USER32.GetSystemMetrics.argtypes = [ctypes.c_int]
+USER32.GetSystemMetrics.restype = ctypes.c_int
 
 
 def capture(rect):
     x, y, width, height = rect
     return np.asarray(ImageGrab.grab((x, y, x + width, y + height), all_screens=True))
+
+
+def capture_cursor_region(width=1100, height=760):
+    """Capture a large local crop around the cursor without saving or uploading it."""
+    point = wintypes.POINT()
+    if not USER32.GetCursorPos(ctypes.byref(point)):
+        raise OSError("Cannot read the mouse position.")
+    left_edge = USER32.GetSystemMetrics(76)
+    top_edge = USER32.GetSystemMetrics(77)
+    screen_width = USER32.GetSystemMetrics(78)
+    screen_height = USER32.GetSystemMetrics(79)
+    left = max(left_edge, point.x - width // 2)
+    top = max(top_edge, point.y - height // 2)
+    right = min(left_edge + screen_width, left + width)
+    bottom = min(top_edge + screen_height, top + height)
+    image = ImageGrab.grab((left, top, right, bottom), all_screens=True)
+    return image, (left, top, right, bottom), (point.x, point.y)
+
+
+def tesseract_paths():
+    base = (Path(sys._MEIPASS) if getattr(sys, "frozen", False)
+            else Path(__file__).resolve().parent / "build" / "vendor")
+    directory = base / "tesseract"
+    return directory / "tesseract.exe", directory / "tessdata"
+
+
+def read_cursor_tooltip():
+    image, bounds, cursor = capture_cursor_region()
+    executable, tessdata = tesseract_paths()
+    if not executable.exists() or not (tessdata / "fra.traineddata").exists():
+        raise FileNotFoundError("Fast Farm OCR files are missing. Rebuild the app with the Windows build script.")
+    png = io.BytesIO()
+    image.save(png, format="PNG")
+    environment = os.environ.copy()
+    environment["TESSDATA_PREFIX"] = str(tessdata)
+    process = subprocess.run(
+        [str(executable), "stdin", "stdout", "--tessdata-dir", str(tessdata),
+         "-l", "fra", "--oem", "1", "--psm", "6"],
+        input=png.getvalue(), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        timeout=6, check=False, env=environment,
+    )
+    if process.returncode:
+        detail = process.stderr.decode("utf-8", errors="replace").strip()
+        raise RuntimeError(detail or "Tesseract could not read the tooltip.")
+    return process.stdout.decode("utf-8", errors="replace"), bounds, cursor
 
 
 def window_rect(widget):

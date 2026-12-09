@@ -11,12 +11,13 @@ ArchiScanner is a Windows app that counts visible soul stones in the French Dofu
 - Saves scans so you can resume, review, or correct them.
 - Compares scanned counts with a MetaMob quest, flags monsters missing from the quest, and shows a preview before sending.
 - Lets you replace MetaMob stock with the scanned total (including zeroes) or add that total to the current stock.
+- Fast Farm reads the name on a hovered soul stone, asks how many you captured, and adds that count to your last selected MetaMob quest.
 
 If your actual inventory no longer matches MetaMob, rescan your stones and replace the quest quantities from the reviewed results instead of manually re-entering every archimonster.
 
 ## Download and run on Windows
 
-Download `ArchiScanner.exe` from the [latest releases](https://github.com/dofuis/archiscanner/releases/latest), then double-click it. The executable includes Python and its dependencies. Scans, overlay positions, and downloaded portraits are stored under `%LOCALAPPDATA%\ArchiScanner`. The API key is stored separately in Windows Credential Manager.
+Download `ArchiScanner.exe` from the [latest releases](https://github.com/dofuis/archiscanner/releases/latest), then double-click it. The executable includes Python, its dependencies, and Fast Farm's OCR engine. Scans, overlay positions, and downloaded portraits are stored under `%LOCALAPPDATA%\ArchiScanner`. The API key is stored separately in Windows Credential Manager.
 
 ### Run from source
 
@@ -24,6 +25,7 @@ Install Python 3.12 for Windows, including the Python Launcher. In PowerShell, o
 
 ```powershell
 py -m pip install -r requirements.txt
+powershell -ExecutionPolicy Bypass -File prepare-tesseract.ps1
 py app.py
 ```
 
@@ -31,7 +33,7 @@ You can also double-click `run.bat` for later launches.
 
 ## Connect to MetaMob
 
-On the welcome screen, open MetaMob and go to **Settings → API Key**. Generate or copy your key, paste it into ArchiScanner, and click **Connect and continue**. You can also use a key already saved in Windows Credential Manager or scan offline without a MetaMob account.
+On the welcome screen, open MetaMob and go to **Settings → API Key**. Generate or copy your key and paste it into ArchiScanner. After connecting, the app loads your active MetaMob quests and reveals the server and quest choices. It refreshes quests every five minutes while the MetaMob screen is open; you can also refresh manually. You can use a key already saved in Windows Credential Manager or scan offline without a MetaMob account.
 
 ## First scan
 
@@ -48,6 +50,10 @@ On the welcome screen, open MetaMob and go to **Settings → API Key**. Generate
 
 Session progress and overlay positions are stored in `data/state.json`. After reopening the app, click **Resume** to continue. The MetaMob key is stored with Windows Credential Manager. If a sync is interrupted, the preview lets you retry with the same final quantities.
 
+## Fast Farm
+
+Open **Fast Farm** on the setup screen, record a shortcut using Ctrl, Alt, or Windows, and save it. Then choose a MetaMob quest on the sync screen; Fast Farm remembers the most recently selected quest as its destination. After combat, hover over the soul stone and press the shortcut. Fast Farm reads text locally from an area around the cursor, then opens a small borderless popup where you can check or correct the detected monster and enter how many stones you captured. It adds that quantity directly to the selected MetaMob quest. Fast Farm keeps an in-app history. Screenshots stay on your PC and are not sent to MetaMob.
+
 The included icon templates were verified against the supplied inventory screenshots. Other Dofus themes, stone variants, UI scales, and bank layouts need live verification.
 
 ## Coming next
@@ -60,7 +66,7 @@ The **Support** button opens [ArchiScanner on Ko-fi](https://ko-fi.com/nix818).
 
 ## Build the Windows executable
 
-Run `build-windows.bat` on 64-bit Windows with Python 3.12. It installs build dependencies in `.venv` and creates `dist/ArchiScanner.exe` without local data or the portrait cache.
+Run `build-windows.bat` on 64-bit Windows with Python 3.12. It installs build dependencies in `.venv`, downloads Tesseract OCR and its French model into `build/`, then creates `dist/ArchiScanner.exe`. Tesseract is bundled in the executable for Fast Farm; local data and portrait cache remain excluded. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for OCR licenses.
 
 ## Disclaimer
 

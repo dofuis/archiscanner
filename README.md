@@ -11,12 +11,13 @@ ArchiScanner est une application Windows pour compter les pierres d’âme visib
 - Enregistre les scans et permet de les reprendre, de les vérifier ou de les corriger.
 - Compare les quantités scannées au stock d’une quête MetaMob, signale les monstres absents de la quête et affiche un aperçu avant envoi.
 - Permet de remplacer le stock MetaMob par le total scanné (zéros compris) ou d’ajouter ce total au stock existant.
+- Fast Farm lit le nom d’une pierre d’âme survolée, demande la quantité capturée et l’ajoute à la dernière quête MetaMob choisie.
 
 Si votre inventaire réel ne correspond plus à MetaMob, vous pouvez rescanner vos pierres et remplacer les quantités de la quête à partir du résultat vérifié, au lieu de ressaisir chaque archimonstre manuellement.
 
 ## Télécharger et lancer sous Windows
 
-Téléchargez `ArchiScanner.exe` depuis les [dernières versions](https://github.com/dofuis/archiscanner/releases/latest), puis double-cliquez sur le fichier. L’exécutable contient Python et ses dépendances. Les scans, positions des zones et portraits téléchargés sont enregistrés dans `%LOCALAPPDATA%\ArchiScanner`. La clé API est conservée séparément dans le Gestionnaire d’identifiants Windows.
+Téléchargez `ArchiScanner.exe` depuis les [dernières versions](https://github.com/dofuis/archiscanner/releases/latest), puis double-cliquez sur le fichier. L’exécutable contient Python, ses dépendances et le moteur OCR de Fast Farm. Les scans, positions des zones et portraits téléchargés sont enregistrés dans `%LOCALAPPDATA%\ArchiScanner`. La clé API est conservée séparément dans le Gestionnaire d’identifiants Windows.
 
 ### Lancer depuis le code source
 
@@ -24,6 +25,7 @@ Installez Python 3.12 pour Windows avec le lanceur Python. Dans PowerShell, ouvr
 
 ```powershell
 py -m pip install -r requirements.txt
+powershell -ExecutionPolicy Bypass -File prepare-tesseract.ps1
 py app.py
 ```
 
@@ -31,7 +33,7 @@ Pour les lancements suivants, vous pouvez aussi double-cliquer sur `run.bat`.
 
 ## Connecter MetaMob
 
-Sur l’écran d’accueil, ouvrez MetaMob, puis **Paramètres → Clé API**. Générez ou copiez votre clé, collez-la dans ArchiScanner, puis cliquez sur **Connecter et continuer**. Vous pouvez aussi utiliser une clé déjà enregistrée dans le Gestionnaire d’identifiants Windows ou scanner hors ligne sans compte MetaMob.
+Sur l’écran d’accueil, ouvrez MetaMob, puis **Paramètres → Clé API**. Générez ou copiez votre clé et collez-la dans ArchiScanner. Après connexion, l’application charge vos quêtes MetaMob en cours et affiche les choix de serveur et de quête. Elle actualise les quêtes toutes les cinq minutes lorsque l’écran MetaMob est ouvert ; vous pouvez aussi les actualiser manuellement. Vous pouvez utiliser une clé déjà enregistrée dans le Gestionnaire d’identifiants Windows ou scanner hors ligne sans compte MetaMob.
 
 ## Premier scan
 
@@ -48,6 +50,10 @@ Sur l’écran d’accueil, ouvrez MetaMob, puis **Paramètres → Clé API**. G
 
 La progression des sessions et la position des zones sont enregistrées dans `data/state.json`. Après avoir rouvert l’application, cliquez sur **Reprendre** pour continuer. La clé MetaMob est conservée dans le Gestionnaire d’identifiants Windows. Si une synchronisation est interrompue, l’aperçu permet de réessayer avec les mêmes quantités finales.
 
+## Fast Farm
+
+Ouvrez **Fast Farm** sur l’écran de configuration, choisissez une combinaison avec Ctrl, Alt ou Windows, puis enregistrez votre raccourci global. Choisissez ensuite une quête MetaMob dans l’écran de synchronisation ; Fast Farm enregistre cette dernière quête choisie comme destination. Après un combat, survolez la pierre d’âme puis utilisez le raccourci. Fast Farm lit localement le texte de la zone autour du curseur et ouvre une petite fenêtre sans bordure pour vérifier ou corriger le monstre détecté et saisir le nombre de pierres capturées. La quantité est ajoutée directement au stock MetaMob de la quête choisie. L’historique Fast Farm est conservé dans l’application. Les captures d’écran restent sur votre ordinateur et ne sont pas envoyées à MetaMob.
+
 Les modèles d’icônes fournis ont été vérifiés à partir des captures d’inventaire disponibles. Les autres thèmes Dofus, variantes de pierres, échelles d’interface et dispositions de banque nécessitent une vérification en jeu.
 
 ## À venir
@@ -60,7 +66,7 @@ Le bouton **Soutenir** ouvre [ArchiScanner sur Ko-fi](https://ko-fi.com/nix818).
 
 ## Créer l’exécutable Windows
 
-Sur Windows 64 bits avec Python 3.12, lancez `build-windows.bat`. Le script installe les dépendances de compilation dans `.venv` et crée `dist/ArchiScanner.exe`, sans inclure les données locales ni le cache des portraits.
+Sur Windows 64 bits avec Python 3.12, lancez `build-windows.bat`. Le script installe les dépendances de compilation dans `.venv`, télécharge Tesseract OCR et son modèle français dans `build/`, puis crée `dist/ArchiScanner.exe`. Tesseract est inclus dans l’exécutable pour Fast Farm ; les données locales et le cache des portraits restent exclus. Voir [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) pour les licences OCR.
 
 ## Avertissement
 
