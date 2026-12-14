@@ -1,24 +1,29 @@
-"""ArchiScanner Windows desktop entry point."""
+"""Dorganizer Windows desktop entry point."""
 import ctypes
 import hashlib
+import json
+import os
 import re
+import secrets
+import subprocess
 import sys
 import unicodedata
 from difflib import SequenceMatcher
 from datetime import datetime
 from ctypes import wintypes
-from pathlib import PureWindowsPath
+from pathlib import Path, PureWindowsPath
 from math import ceil
 from time import monotonic
+from urllib.parse import urlparse
 
 import keyring
 import pyautogui
-from PySide6.QtCore import QAbstractNativeEventFilter, QPoint, QLockFile, QMimeData, QSize, Qt, QTimer, QUrl
+from PySide6.QtCore import QAbstractNativeEventFilter, QPoint, QLockFile, QMimeData, QSize, Qt, QTimer, QUrl, QThread, Signal
 from PySide6.QtGui import QColor, QCursor, QDesktopServices, QIcon, QKeySequence
 from PySide6.QtWidgets import (
     QAbstractItemView, QApplication, QButtonGroup, QCheckBox, QComboBox, QDialog, QFormLayout, QGridLayout, QHeaderView, QHBoxLayout,
     QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox,
-    QProgressBar, QPushButton, QScrollArea, QSizePolicy, QSpinBox, QStackedWidget, QTableWidget, QKeySequenceEdit,
+    QProgressBar, QPushButton, QScrollArea, QSizePolicy, QSpinBox, QStackedWidget, QTableWidget, QKeySequenceEdit, QToolTip,
     QTableWidgetItem, QStyle, QToolButton, QVBoxLayout, QWidget,
 )
 
@@ -28,10 +33,17 @@ from overlay import Area
 from presentation import AccentButton
 from portraits import PORTRAIT_ROLE, PortraitDelegate, Portraits
 from scanner import StoneCounter, capture, read_cursor_tooltip, window_rect
+from browser_focus import BrowserFocusBridge
 
 WIN = ctypes.windll.user32
 KERNEL = ctypes.windll.kernel32
 WIN.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+WIN.IsWindowVisible.argtypes = [wintypes.HWND]
+WIN.IsWindowVisible.restype = wintypes.BOOL
+WIN.GetClassNameW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+WIN.GetClassNameW.restype = ctypes.c_int
+WIN.GetCursorPos.argtypes = [ctypes.POINTER(wintypes.POINT)]
+WIN.GetCursorPos.restype = wintypes.BOOL
 KERNEL.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
 KERNEL.OpenProcess.restype = wintypes.HANDLE
 KERNEL.QueryFullProcessImageNameW.argtypes = [
@@ -48,7 +60,16 @@ WIN.WindowFromPoint.restype = wintypes.HWND
 WIN.GetAncestor.argtypes = [wintypes.HWND, wintypes.UINT]
 WIN.GetAncestor.restype = wintypes.HWND
 ROLE = Qt.ItemDataRole.UserRole
-APP_ICON = ROOT / "assets" / "archiscanner.png"
+APP_NAME = "Dorganizer"
+APP_ICON = ROOT / "assets" / "dorganizer.png"
+BROWSER_EXTENSION_DIR = (
+    Path(sys.executable).resolve().parent / "browser-extension"
+    if getattr(sys, "frozen", False) else ROOT / "browser-extension"
+)
+DOSOFT_RUNTIME_DIR = (
+    Path(getattr(sys, "_MEIPASS", Path(sys.executable).resolve().parent)) / "dosoft"
+    if getattr(sys, "frozen", False) else ROOT / "dosoft"
+)
 SUPPORT_URL = "https://ko-fi.com/nix818"
 SEARCH_SETTLE_MS = 2100
 POLL_INTERVAL_MS = 220
@@ -147,6 +168,32 @@ def is_dofus(handle):
         KERNEL.CloseHandle(process)
 
 
+def normalize_shortcut_text(value):
+    return str(value or "").replace(" ", "").casefold()
+
+
+def dosoft_reserved_shortcuts():
+    reserved = {"tab", "²", "f1", "f5", "f10", "f12", "alt+left_click"}
+    reserved.update(f"ctrl+f{index}" for index in range(1, 9))
+    data_root = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local")
+    settings_file = data_root / "ArchiScanner" / "Dosoft" / "settings.json"
+    try:
+        settings = json.loads(settings_file.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return reserved
+    for key in ("prev_key", "next_key", "leader_key", "toggle_app_key", "refresh_key", "quit_key",
+                "radial_menu_hotkey"):
+        if settings.get(key):
+            reserved.add(normalize_shortcut_text(settings[key]))
+    for value in settings.get("cycle_row_binds", []):
+        if value:
+            reserved.add(normalize_shortcut_text(value))
+    for value in settings.get("persistent_character_binds", {}).values():
+        if value:
+            reserved.add(normalize_shortcut_text(value))
+    return reserved
+
+
 class ScanPanel(QWidget):
     def closeEvent(self, event):
         self.owner.set_overlay_visible(False)
@@ -154,14 +201,14 @@ class ScanPanel(QWidget):
 
 
 class FastFarmHotkeyFilter(QAbstractNativeEventFilter):
-    def __init__(self, callback):
+    def __init__(self, callbacks):
         super().__init__()
-        self.callback = callback
+        self.callbacks = callbacks
 
     def nativeEventFilter(self, event_type, message):
         native = ctypes.cast(int(message), ctypes.POINTER(wintypes.MSG)).contents
-        if native.message == WM_HOTKEY and native.wParam == FAST_FARM_HOTKEY_ID:
-            QTimer.singleShot(0, self.callback)
+        if native.message == WM_HOTKEY and native.wParam in self.callbacks:
+            QTimer.singleShot(0, self.callbacks[native.wParam])
             return True, 0
         return False, 0
 
@@ -200,7 +247,8 @@ def detect_monster_name(text):
 
 
 class FastFarmDialog(QDialog):
-    def __init__(self, candidate, cursor, tr, destination):
+    def __init__(self, candidate, cursor, tr, destination, notice=None, quantity=1,
+                 submit_label=None, edit_mode=False):
         super().__init__(None, Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint |
                          Qt.WindowType.WindowStaysOnTopHint)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
@@ -212,6 +260,19 @@ class FastFarmDialog(QDialog):
             QLabel { background: transparent; }
             QComboBox, QSpinBox { background:#2c2e37; border:1px solid #505361;
                 border-radius:7px; padding:8px; color:#f2f2e9; }
+            QSpinBox { padding-right:25px; min-height:20px; }
+            QSpinBox::up-button, QSpinBox::down-button {
+                subcontrol-origin:border; subcontrol-position:right; width:20px;
+                border-left:1px solid #505361; background:#3c404b; }
+            QSpinBox::up-button { subcontrol-position:right top; border-top-right-radius:6px; }
+            QSpinBox::down-button { subcontrol-position:right bottom; border-bottom-right-radius:6px; }
+            QSpinBox::up-arrow { image:none; width:0; height:0;
+                border-left:4px solid transparent; border-right:4px solid transparent;
+                border-bottom:5px solid #f2f2e9; }
+            QSpinBox::down-arrow { image:none; width:0; height:0;
+                border-left:4px solid transparent; border-right:4px solid transparent;
+                border-top:5px solid #f2f2e9; }
+            QSpinBox::up-button:hover, QSpinBox::down-button:hover { background:#555a68; }
             QPushButton { background:#2c2e37; border:1px solid #505361;
                 border-radius:7px; padding:8px 12px; color:#f2f2e9; }
             QPushButton#fastFarmSubmit { background:#49c9b2; color:#10221e;
@@ -228,8 +289,17 @@ class FastFarmDialog(QDialog):
         title = QLabel(f"{known['name']}" if known else tr("Choose the detected monster", "Choisissez le monstre détecté"))
         title.setStyleSheet("font-size:16px; font-weight:bold; color:#f0cb72;")
         layout.addWidget(title)
-        layout.addWidget(QLabel(tr("Correct the match if needed, then enter the number of stones.",
-                                   "Corrigez le monstre si nécessaire, puis saisissez le nombre de pierres.")))
+        if edit_mode:
+            help_text = tr("Correct the monster or quantity. MetaMob will be updated to match this entry.",
+                           "Corrigez le monstre ou la quantité. MetaMob sera mis à jour selon cette ligne.")
+        else:
+            help_text = tr("Correct the match if needed, then enter the number of stones.",
+                           "Corrigez le monstre si nécessaire, puis saisissez le nombre de pierres.")
+        layout.addWidget(QLabel(help_text))
+        if notice:
+            help_label = QLabel(notice)
+            help_label.setStyleSheet("color:#f0cc72; font-size:12px;")
+            layout.addWidget(help_label)
         destination_label = QLabel(tr(f"MetaMob target: {destination}", f"Cible MetaMob : {destination}"))
         destination_label.setStyleSheet("color:#a9b3c3; font-size:12px;")
         layout.addWidget(destination_label)
@@ -250,8 +320,9 @@ class FastFarmDialog(QDialog):
         amount_row.addWidget(QLabel(tr("Captured", "Capturées")))
         self.quantity = QSpinBox()
         self.quantity.setRange(1, 99)
-        self.quantity.setValue(1)
+        self.quantity.setValue(quantity)
         self.quantity.setFixedWidth(78)
+        self.quantity.lineEdit().returnPressed.connect(self.accept)
         amount_row.addWidget(self.quantity)
         amount_row.addStretch()
         layout.addLayout(amount_row)
@@ -259,7 +330,7 @@ class FastFarmDialog(QDialog):
         cancel = QPushButton(tr("Cancel", "Annuler"))
         cancel.clicked.connect(self.reject)
         buttons.addWidget(cancel)
-        submit = QPushButton(tr("Add to MetaMob", "Ajouter à MetaMob"))
+        submit = QPushButton(submit_label or tr("Add to MetaMob", "Ajouter à MetaMob"))
         submit.setObjectName("fastFarmSubmit")
         submit.setDefault(True)
         submit.clicked.connect(self.accept)
@@ -282,12 +353,81 @@ class FastFarmDialog(QDialog):
         return key, self.quantity.value()
 
 
+class FastFarmProgressDialog(QDialog):
+    def __init__(self, cursor, tr):
+        super().__init__(None, Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint |
+                         Qt.WindowType.WindowStaysOnTopHint)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
+        self.setWindowTitle("Fast Farm · recherche")
+        self.setStyleSheet("""
+            QDialog { background: transparent; }
+            QWidget#fastFarmProgressCard { background: rgba(32,33,38,242); color:#f2f2e9;
+                border:1px solid #49c9b2; border-radius:10px; }
+            QLabel { background: transparent; color:#e8eee9; font-size:13px; }
+            QProgressBar { background:#292c33; border:0; border-radius:2px; min-height:4px;
+                max-height:4px; text-align:center; }
+            QProgressBar::chunk { background:#49c9b2; border-radius:2px; }
+        """)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        card = QWidget()
+        card.setObjectName("fastFarmProgressCard")
+        layout = QVBoxLayout(card)
+        layout.setContentsMargins(13, 9, 13, 9)
+        layout.setSpacing(7)
+        self.message = QLabel(tr("Searching around the cursor…", "Recherche autour du curseur…"))
+        layout.addWidget(self.message)
+        self.bar = QProgressBar()
+        self.bar.setRange(0, 0)
+        self.bar.setTextVisible(False)
+        layout.addWidget(self.bar)
+        outer.addWidget(card)
+        self.setFixedWidth(245)
+        self.adjustSize()
+        screen = QApplication.screenAt(QPoint(cursor[0], cursor[1])) or QApplication.primaryScreen()
+        bounds = screen.availableGeometry()
+        x = min(max(bounds.left() + 8, cursor[0] + 16), bounds.right() - self.width() - 8)
+        y = min(max(bounds.top() + 8, cursor[1] + 16), bounds.bottom() - self.height() - 8)
+        self.move(x, y)
+
+
+class FastFarmOCRWorker(QThread):
+    result_ready = Signal(str, object, str)
+
+    def __init__(self, fallback_cursor):
+        super().__init__()
+        self.fallback_cursor = fallback_cursor
+
+    def run(self):
+        try:
+            text, _bounds, cursor = read_cursor_tooltip()
+            self.result_ready.emit(text, cursor, "")
+        except Exception as error:
+            self.result_ready.emit("", self.fallback_cursor, str(error))
+
+
 class App(QWidget):
     def __init__(self, store):
         super().__init__()
         self.store = store
         self.state = store.state
         self.sessions = self.state["sessions"]
+        self.state.setdefault("fast_farm_sessions", [])
+        previous_fast_farm_session = self.state.get("fast_farm_current_session_id")
+        if previous_fast_farm_session:
+            for previous_session in self.state["fast_farm_sessions"]:
+                if previous_session.get("id") == previous_fast_farm_session:
+                    previous_session.setdefault("ended_at", datetime.now().isoformat(timespec="minutes"))
+                    break
+        self.fast_farm_session_id = new_id()
+        self.state["fast_farm_current_session_id"] = self.fast_farm_session_id
+        self.state["fast_farm_sessions"].insert(0, {
+            "id": self.fast_farm_session_id,
+            "started_at": datetime.now().isoformat(timespec="minutes"),
+            "scan_count": 0,
+        })
+        self.store.save()
         self.active = self.clipboard = self.api = None
         self.quests = []
         self.portraits = Portraits(self)
@@ -306,7 +446,7 @@ class App(QWidget):
         self.quest_refresh_timer = QTimer(self)
         self.quest_refresh_timer.setInterval(5 * 60 * 1000)
         self.quest_refresh_timer.timeout.connect(self.refresh_quests_automatically)
-        self.setWindowTitle("ArchiScanner")
+        self.setWindowTitle(APP_NAME)
         self.setWindowIcon(QIcon(str(APP_ICON)))
         bounds = QApplication.primaryScreen().availableGeometry()
         self.resize(min(680, bounds.width() - 24), min(610, bounds.height() - 70))
@@ -319,7 +459,7 @@ class App(QWidget):
             self.areas[name].hide()
         self.panel = ScanPanel(None, Qt.WindowType.Tool | Qt.WindowType.WindowStaysOnTopHint)
         self.panel.owner = self
-        self.panel.setWindowTitle("ArchiScanner")
+        self.panel.setWindowTitle(APP_NAME)
         self.panel_layout = QVBoxLayout(self.panel)
         self.panel_layout.setContentsMargins(6, 4, 6, 4)
         self.panel_layout.setSpacing(4)
@@ -328,10 +468,45 @@ class App(QWidget):
         self.layout.setSpacing(12)
         self.hotkey_registered = False
         self.fast_farm_filter = None
+        self.hotkey_callbacks = {}
+        self.browser_hotkey_ids = set()
+        self.browser_searches = {}
+        self.dosoft_process = None
+        self.dosoft_focus_attempts = 0
         self.fast_farm_busy = False
+        self.fast_farm_worker = None
+        self.fast_farm_progress = None
         self.sync_choosing = False
+        if not self.state.get("browser_pairing_code"):
+            self.state["browser_pairing_code"] = secrets.token_urlsafe(18)
+            self.store.save()
+        self.browser_pairing_file_error = ""
+        try:
+            BROWSER_EXTENSION_DIR.mkdir(parents=True, exist_ok=True)
+            pairing_file = BROWSER_EXTENSION_DIR / "pairing-code.json"
+            temporary_pairing_file = pairing_file.with_suffix(".json.tmp")
+            temporary_pairing_file.write_text(
+                json.dumps({"pairing_code": self.state["browser_pairing_code"]}),
+                encoding="utf-8",
+            )
+            temporary_pairing_file.replace(pairing_file)
+        except OSError as error:
+            self.browser_pairing_file_error = str(error)
+        self.browser_bridge = BrowserFocusBridge(self.state["browser_pairing_code"])
+        try:
+            self.browser_bridge.start()
+            self.browser_bridge_status = "running"
+        except OSError as error:
+            self.browser_bridge_status = str(error)
         self.build()
         self.register_saved_fast_farm_hotkey()
+        failed_browser_shortcuts = self.register_saved_browser_shortcuts()
+        if failed_browser_shortcuts:
+            self.browser_extension_status.setText(self.tr(
+                f"Windows could not register {len(failed_browser_shortcuts)} saved browser shortcut(s). They may be used by another app.",
+                f"Windows n’a pas pu enregistrer {len(failed_browser_shortcuts)} raccourci(s) navigateur. Ils sont peut-être utilisés par une autre application."
+            ))
+        QTimer.singleShot(0, self.load_saved_fast_farm_api)
         screen = QApplication.primaryScreen().availableGeometry()
         self.panel.adjustSize()
         self.panel.move(screen.right() - self.panel.width() - 20, screen.top() + 25)
@@ -381,22 +556,35 @@ class App(QWidget):
         emblem = self.label()
         emblem.setPixmap(QIcon(str(APP_ICON)).pixmap(40, 40))
         bar.addWidget(emblem)
-        bar.addWidget(self.label("ArchiScanner", "title"), 1)
+        bar.addWidget(self.label(APP_NAME, "title"), 1)
         language = QComboBox()
         language.addItems(["English", "Français"])
         language.setCurrentText(self.state["language"])
         language.currentTextChanged.connect(self.language)
         self.overlay_toggle = self.button("", lambda: self.set_overlay_visible(not self.overlay_visible))
         self.update_overlay_label()
-        support = self.button(t("Buy me a coffee", "Offrez-moi un café"), self.open_support, role="support",
-                              hint=t("Open the donation page in your browser.",
-                                     "Ouvrir la page de dons dans votre navigateur."))
+        support = self.button(t("Support upstream", "Soutenir le projet d’origine"), self.open_support, role="support",
+                              hint=t("Open the original ArchiScanner project’s Ko-fi page.",
+                                     "Ouvrir la page Ko-fi du projet ArchiScanner d’origine."))
         support.setIcon(QIcon(str(ROOT / "assets" / "kofi.png")))
         support.setIconSize(QSize(20, 20))
         if not self.support_url().isValid() or self.support_url().isEmpty():
             support.setEnabled(False)
             support.setToolTip(t("Donation page coming soon.", "Page de dons bientôt disponible."))
         bar.addWidget(support)
+        self.dosoft_button = self.button(t("Switcher", "Comptes et onglets"), self.launch_dosoft,
+                                         icon=QStyle.StandardPixmap.SP_ComputerIcon,
+                                         hint=t("Open Dorganizer’s game and browser switcher.",
+                                                "Ouvrir le basculeur de comptes et d’onglets de Dorganizer."))
+        self.dosoft_button.setIcon(QIcon(str(APP_ICON)))
+        bar.addWidget(self.dosoft_button)
+        self.dosoft_stop_button = self.button("", self.stop_dosoft,
+                                              role="danger", icon=QStyle.StandardPixmap.SP_MediaStop,
+                                              hint=t("Stop the switcher and its shortcuts.",
+                                                     "Arrêter le basculeur et ses raccourcis."))
+        self.dosoft_stop_button.setFixedWidth(40)
+        self.dosoft_stop_button.setEnabled(False)
+        bar.addWidget(self.dosoft_stop_button)
         bar.addWidget(self.overlay_toggle)
         bar.addWidget(language)
         self.layout.addWidget(header)
@@ -504,6 +692,83 @@ class App(QWidget):
         if not url.isEmpty() and not QDesktopServices.openUrl(url):
             self.warn(self.tr("Could not open the donation page.", "Impossible d’ouvrir la page de dons."))
 
+    def launch_dosoft(self):
+        if self.dosoft_process is not None and self.dosoft_process.poll() is None:
+            self.dosoft_focus_attempts = 0
+            QTimer.singleShot(300, self.focus_dosoft_window)
+            return
+        dosoft_dir = DOSOFT_RUNTIME_DIR
+        if not dosoft_dir.is_dir():
+            self.warn(self.tr("The switcher files are missing from this build.",
+                              "Les fichiers du basculeur sont absents de cette version."))
+            return
+        if getattr(sys, "frozen", False):
+            command = [sys.executable, "--switcher"]
+        else:
+            pythonw = Path(sys.executable).with_name("pythonw.exe")
+            executable = pythonw if pythonw.exists() else Path(sys.executable)
+            command = [str(executable), str(ROOT / "app.py"), "--switcher"]
+        try:
+            dosoft_environment = os.environ.copy()
+            dosoft_environment["ARCHISCANNER_BROWSER_BRIDGE_URL"] = "http://127.0.0.1:47651"
+            dosoft_environment["ARCHISCANNER_BROWSER_BRIDGE_CODE"] = self.state["browser_pairing_code"]
+            self.dosoft_process = subprocess.Popen(
+                command, cwd=str(dosoft_dir),
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                env=dosoft_environment,
+            )
+            self.dosoft_focus_attempts = 0
+            self.dosoft_stop_button.setEnabled(True)
+            QTimer.singleShot(400, self.focus_dosoft_window)
+        except OSError as error:
+            self.warn(self.tr(f"Could not start the switcher: {error}", f"Impossible de démarrer le basculeur : {error}"))
+
+    def focus_dosoft_window(self):
+        if self.dosoft_process is None or self.dosoft_process.poll() is not None:
+            self.dosoft_stop_button.setEnabled(False)
+            return
+        target_pid = self.dosoft_process.pid
+        matches = []
+        callback_type = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+        def inspect_window(handle, _parameter):
+            pid = wintypes.DWORD()
+            WIN.GetWindowThreadProcessId(handle, ctypes.byref(pid))
+            if pid.value == target_pid and WIN.IsWindowVisible(handle):
+                length = WIN.GetWindowTextLengthW(handle)
+                title = ctypes.create_unicode_buffer(max(1, length + 1))
+                WIN.GetWindowTextW(handle, title, len(title))
+                class_name = ctypes.create_unicode_buffer(256)
+                WIN.GetClassNameW(handle, class_name, len(class_name))
+                hidden_tk_monitor = (
+                    title.value.casefold() == "ttkmonitorwindow"
+                    or class_name.value.casefold() == "ttkmonitorclass"
+                )
+                if title.value and not hidden_tk_monitor:
+                    matches.append(handle)
+            return True
+
+        WIN.EnumWindows(callback_type(inspect_window), 0)
+        if matches:
+            WIN.ShowWindow(matches[0], 9)
+            WIN.SetForegroundWindow(matches[0])
+            self.dosoft_stop_button.setEnabled(True)
+        else:
+            self.dosoft_focus_attempts += 1
+            if self.dosoft_focus_attempts < 15:
+                QTimer.singleShot(300, self.focus_dosoft_window)
+
+    def stop_dosoft(self):
+        process = self.dosoft_process
+        self.dosoft_process = None
+        if process is not None and process.poll() is None:
+            process.terminate()
+            try:
+                process.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                process.kill()
+        self.dosoft_stop_button.setEnabled(False)
+
     def language(self, text):
         self.pause()
         if self.editing:
@@ -594,6 +859,10 @@ class App(QWidget):
         page = self.page()
         page.addWidget(self.label(t("Open Dofus and show the inventory or bank. Position both frames before scanning.",
                                     "Ouvrez Dofus et affichez l’inventaire ou la banque. Placez les deux cadres avant le scan."), "hint"))
+        self.fast_farm_overview = self.label(name="hint")
+        page.addWidget(self.fast_farm_overview)
+        self.build_fast_farm_section(page)
+        self.build_browser_focus_section(page)
         legend = QHBoxLayout()
         for title, detail, border in (
             (t("Gold frame", "Cadre doré"), t("Center it on the Dofus search field.",
@@ -657,7 +926,6 @@ class App(QWidget):
         page.addWidget(self.saved, 1)
         self.saved_hint = self.label(name="hint")
         page.addWidget(self.saved_hint)
-        self.build_fast_farm_section(page)
 
     def build_fast_farm_section(self, page):
         t = self.tr
@@ -673,9 +941,38 @@ class App(QWidget):
         options.setContentsMargins(8, 0, 8, 8)
         options.setSpacing(6)
         options.addWidget(self.label(t(
-            "Hover a soul stone in Dofus, press your shortcut, check the detected monster, enter the captured quantity, and add it to your last selected MetaMob quest.",
-            "Survolez une pierre d’âme dans Dofus, utilisez votre raccourci, vérifiez le monstre détecté, saisissez la quantité capturée et ajoutez-la à la dernière quête MetaMob choisie."
+            "Hover a soul stone, press your shortcut, correct the detected monster if needed, and enter the captured quantity. Fast Farm adds it directly to the quest selected below.",
+            "Survolez une pierre d’âme, utilisez votre raccourci, corrigez le monstre si besoin, puis saisissez la quantité. Fast Farm l’ajoute directement à la quête choisie ci-dessous."
         ), "hint"))
+        api_row = QHBoxLayout()
+        self.fast_farm_key = QLineEdit(echoMode=QLineEdit.EchoMode.Password)
+        self.fast_farm_key.setAccessibleName(t("MetaMob API key for Fast Farm", "Clé API MetaMob pour Fast Farm"))
+        self.fast_farm_key.setPlaceholderText(t(
+            "Paste MetaMob API key · saved key can be reused", "Collez la clé API MetaMob · la clé enregistrée peut être réutilisée"
+        ))
+        self.fast_farm_key.returnPressed.connect(self.connect_fast_farm_api)
+        api_row.addWidget(self.fast_farm_key, 1)
+        self.fast_farm_connect_button = self.button(t("Load quests", "Charger les quêtes"),
+                                                   self.connect_fast_farm_api,
+                                                   icon=QStyle.StandardPixmap.SP_DialogApplyButton)
+        api_row.addWidget(self.fast_farm_connect_button)
+        options.addLayout(api_row)
+        self.fast_farm_api_status = self.label(name="hint")
+        options.addWidget(self.fast_farm_api_status)
+        target_form = QFormLayout()
+        self.fast_farm_target_form = QWidget()
+        self.fast_farm_target_form.setLayout(target_form)
+        self.fast_farm_server = QComboBox()
+        self.fast_farm_quest = QComboBox()
+        self.fast_farm_server.setAccessibleName(t("Fast Farm server", "Serveur Fast Farm"))
+        self.fast_farm_quest.setAccessibleName(t("Fast Farm MetaMob quest", "Quête MetaMob Fast Farm"))
+        self.fast_farm_server.currentIndexChanged.connect(self.update_fast_farm_quests)
+        self.fast_farm_quest.currentIndexChanged.connect(self.remember_fast_farm_target)
+        self.fast_farm_quest.activated.connect(self.remember_fast_farm_target)
+        target_form.addRow(t("Fast Farm server", "Serveur Fast Farm"), self.fast_farm_server)
+        target_form.addRow(t("Quest to update", "Quête à mettre à jour"), self.fast_farm_quest)
+        options.addWidget(self.fast_farm_target_form)
+        self.fast_farm_target_form.hide()
         shortcut_row = QHBoxLayout()
         self.fast_farm_shortcut = QKeySequenceEdit()
         self.fast_farm_shortcut.setMaximumSequenceLength(1)
@@ -693,7 +990,12 @@ class App(QWidget):
         options.addLayout(shortcut_row)
         self.fast_farm_status = self.label(name="hint")
         options.addWidget(self.fast_farm_status)
-        options.addWidget(self.label(t("Fast Farm history · newest first", "Historique Fast Farm · le plus récent en premier"), "stage"))
+        self.fast_farm_session_count_label = self.label(name="stage")
+        options.addWidget(self.fast_farm_session_count_label)
+        options.addWidget(self.label(t(
+            "History is grouped by app session. Double-click a recent entry to correct it in MetaMob.",
+            "L’historique est regroupé par session de l’application. Double-cliquez sur une entrée récente pour la corriger dans MetaMob."
+        ), "hint"))
         self.fast_farm_history_table = QTableWidget(0, 4)
         self.fast_farm_history_table.setHorizontalHeaderLabels([
             t("Time", "Heure"), t("Monster", "Monstre"), t("Captured", "Capturé"), t("Result", "Résultat")
@@ -708,16 +1010,282 @@ class App(QWidget):
         self.fast_farm_history_table.setAlternatingRowColors(True)
         self.fast_farm_history_table.setMinimumHeight(120)
         self.fast_farm_history_table.verticalHeader().setDefaultSectionSize(34)
+        self.fast_farm_history_table.cellDoubleClicked.connect(self.edit_fast_farm_history)
         options.addWidget(self.fast_farm_history_table)
         page.addWidget(self.fast_farm_options)
         self.fast_farm_options.hide()
         self.fast_farm_disclosure.toggled.connect(self.fast_farm_options.setVisible)
         self.fast_farm_disclosure.toggled.connect(self.update_fast_farm_disclosure)
+        self.update_fast_farm_disclosure(False)
         self.refresh_fast_farm_history()
+        self.update_fast_farm_target_choices()
         self.update_fast_farm_status()
+
+    def build_browser_focus_section(self, page):
+        t = self.tr
+        self.browser_focus_disclosure = QToolButton(checkable=True)
+        self.browser_focus_disclosure.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self.browser_focus_disclosure.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.browser_focus_disclosure.setText(t("Browser page shortcuts", "Raccourcis vers des pages du navigateur"))
+        self.browser_focus_disclosure.setArrowType(Qt.ArrowType.RightArrow)
+        page.addWidget(self.browser_focus_disclosure)
+        self.browser_focus_options = QWidget()
+        options = QVBoxLayout(self.browser_focus_options)
+        options.setContentsMargins(8, 0, 8, 8)
+        options.setSpacing(6)
+        options.addWidget(self.label(t(
+            "Give each saved page its own shortcut. The extension checks Chrome and Edge, focuses a matching tab, or opens the URL after both browsers confirm there is no match.",
+            "Attribuez un raccourci à chaque page enregistrée. L’extension vérifie Chrome et Edge, active l’onglet correspondant ou ouvre l’adresse après confirmation qu’aucun onglet ne correspond."
+        ), "hint"))
+        pairing_row = QHBoxLayout()
+        pairing_row.addWidget(self.button(t("Open extension folder", "Ouvrir le dossier de l’extension"),
+                                          lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(
+                                              str(BROWSER_EXTENSION_DIR))),
+                                          icon=QStyle.StandardPixmap.SP_DirOpenIcon))
+        options.addLayout(pairing_row)
+        self.browser_extension_status = self.label(name="hint")
+        if self.browser_pairing_file_error:
+            connection_message = t(
+                f"Could not prepare automatic extension connection: {self.browser_pairing_file_error}",
+                f"Impossible de préparer la connexion automatique de l’extension : {self.browser_pairing_file_error}"
+            )
+        elif self.browser_bridge_status != "running":
+            connection_message = t(
+                f"Could not start the local browser bridge: {self.browser_bridge_status}",
+                f"Impossible de démarrer le pont navigateur local : {self.browser_bridge_status}"
+            )
+        else:
+            connection_message = t(
+                "The extension connects automatically when it is loaded from this folder.",
+                "L’extension se connecte automatiquement lorsqu’elle est chargée depuis ce dossier."
+            )
+        self.browser_extension_status.setText(connection_message)
+        options.addWidget(self.browser_extension_status)
+        self.browser_page_rows = QVBoxLayout()
+        self.browser_page_rows.setSpacing(5)
+        options.addLayout(self.browser_page_rows)
+        options.addWidget(self.button(t("＋ Add page and shortcut", "＋ Ajouter une page et un raccourci"),
+                                      self.add_browser_page, icon=QStyle.StandardPixmap.SP_FileDialogNewFolder))
+        self.browser_focus_options.hide()
+        page.addWidget(self.browser_focus_options)
+        self.browser_focus_disclosure.toggled.connect(self.browser_focus_options.setVisible)
+        self.browser_focus_disclosure.toggled.connect(
+            lambda opened: self.browser_focus_disclosure.setArrowType(
+                Qt.ArrowType.DownArrow if opened else Qt.ArrowType.RightArrow))
+        self.render_browser_page_rows()
+
+    def add_browser_page(self):
+        self.state.setdefault("browser_pages", []).append({"url": "", "shortcut": ""})
+        self.store.save()
+        self.render_browser_page_rows()
+
+    def render_browser_page_rows(self):
+        while self.browser_page_rows.count():
+            item = self.browser_page_rows.takeAt(0)
+            widget = item.widget()
+            if widget:
+                widget.deleteLater()
+        t = self.tr
+        for index, entry in enumerate(self.state.setdefault("browser_pages", [])):
+            row = QWidget()
+            layout = QGridLayout(row)
+            layout.setContentsMargins(0, 0, 0, 0)
+            url = QLineEdit(entry.get("url", ""))
+            url.setPlaceholderText(t("https://example.com/your-page", "https://exemple.fr/votre-page"))
+            shortcut = QKeySequenceEdit()
+            shortcut.setMaximumSequenceLength(1)
+            shortcut.setClearButtonEnabled(True)
+            if entry.get("shortcut"):
+                shortcut.setKeySequence(QKeySequence(entry["shortcut"]))
+            save = self.button(t("Save", "Enregistrer"),
+                               lambda _checked=False, i=index, u=url, s=shortcut: self.save_browser_page(i, u, s),
+                               icon=QStyle.StandardPixmap.SP_DialogSaveButton)
+            remove = self.button("×", lambda _checked=False, i=index: self.remove_browser_page(i))
+            remove.setFixedWidth(36)
+            layout.addWidget(url, 0, 0, 1, 3)
+            layout.addWidget(shortcut, 1, 0, 1, 2)
+            layout.addWidget(save, 1, 2)
+            layout.addWidget(remove, 0, 3, 2, 1)
+            self.browser_page_rows.addWidget(row)
+
+    def save_browser_page(self, index, url_field, shortcut_field):
+        url = url_field.text().strip()
+        parsed = urlparse(url)
+        if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+            self.browser_extension_status.setText(self.tr(
+                "Enter a complete http:// or https:// page URL.",
+                "Saisissez une adresse complète commençant par http:// ou https://."
+            ))
+            return
+        sequence = shortcut_field.keySequence()
+        try:
+            modifiers, virtual_key, text = self.hotkey_parts(sequence)
+        except ValueError as error:
+            self.browser_extension_status.setText(str(error))
+            return
+        normalized = normalize_shortcut_text(text)
+        if normalized in dosoft_reserved_shortcuts():
+            self.browser_extension_status.setText(self.tr(
+                "That key is reserved for the switcher’s default controls. Choose another shortcut.",
+                "Cette touche est réservée aux commandes par défaut du basculeur. Choisissez un autre raccourci."
+            ))
+            return
+        if normalize_shortcut_text(self.state.get("fast_farm_hotkey", "")) == normalized:
+            self.browser_extension_status.setText(self.tr(
+                "That shortcut is already used by Fast Farm.", "Ce raccourci est déjà utilisé par Fast Farm."
+            ))
+            return
+        for other_index, entry in enumerate(self.state["browser_pages"]):
+            if other_index != index and normalize_shortcut_text(entry.get("shortcut", "")) == normalized:
+                self.browser_extension_status.setText(self.tr(
+                    "Each browser page needs a different shortcut.", "Chaque page doit avoir un raccourci différent."
+                ))
+                return
+        self.state["browser_pages"][index] = {"url": url, "shortcut": text}
+        self.store.save()
+        failed = self.register_saved_browser_shortcuts()
+        if failed:
+            self.browser_extension_status.setText(self.tr(
+                f"Saved the page, but Windows could not register {len(failed)} shortcut(s). A key may already be used by another app.",
+                f"Page enregistrée, mais Windows n’a pas pu enregistrer {len(failed)} raccourci(s). Une touche est peut-être déjà utilisée."
+            ))
+        else:
+            self.browser_extension_status.setText(self.tr(
+                f"Saved {text} for {url}.", f"Raccourci {text} enregistré pour {url}."
+            ))
+
+    def remove_browser_page(self, index):
+        pages = self.state.setdefault("browser_pages", [])
+        if 0 <= index < len(pages):
+            pages.pop(index)
+            self.store.save()
+            self.register_saved_browser_shortcuts()
+            self.render_browser_page_rows()
+
+    def register_saved_browser_shortcuts(self):
+        failed = []
+        for hotkey_id in self.browser_hotkey_ids:
+            WIN.UnregisterHotKey(None, hotkey_id)
+            self.hotkey_callbacks.pop(hotkey_id, None)
+        self.browser_hotkey_ids.clear()
+        for index, entry in enumerate(self.state.get("browser_pages", [])):
+            sequence = QKeySequence(entry.get("shortcut", ""))
+            if sequence.isEmpty() or not entry.get("url"):
+                continue
+            try:
+                modifiers, virtual_key, _ = self.hotkey_parts(sequence)
+            except ValueError:
+                continue
+            if normalize_shortcut_text(entry.get("shortcut")) in dosoft_reserved_shortcuts():
+                failed.append(entry.get("shortcut", ""))
+                continue
+            hotkey_id = 0xA600 + index
+            if WIN.RegisterHotKey(None, hotkey_id, modifiers | MOD_NOREPEAT, virtual_key):
+                self.browser_hotkey_ids.add(hotkey_id)
+                self.hotkey_callbacks[hotkey_id] = lambda url=entry["url"]: self.focus_browser_page(url)
+            else:
+                failed.append(entry.get("shortcut", ""))
+        self.install_hotkey_filter()
+        return failed
+
+    def focus_browser_page(self, url):
+        request_id = self.browser_bridge.focus_page(url)
+        if request_id is None:
+            self.browser_focus_notice(self.tr(
+                "Browser connection is unavailable. No new page was opened.",
+                "La connexion au navigateur est indisponible. Aucune nouvelle page n’a été ouverte."
+            ))
+            return
+        self.browser_searches[request_id] = {
+            "url": url, "deadline": monotonic() + 3.0, "first_match_at": None,
+        }
+        QTimer.singleShot(100, lambda seq=request_id: self.resolve_browser_page(seq))
+
+    def resolve_browser_page(self, request_id):
+        search = self.browser_searches.get(request_id)
+        if search is None:
+            return
+        status = self.browser_bridge.search_status(request_id)
+        now = monotonic()
+        match = status["match"]
+        if match is not None:
+            if search["first_match_at"] is None:
+                search["first_match_at"] = now
+            # Give the second browser a brief chance to report a more recently
+            # used matching tab, then activate the best result available.
+            if not status["complete"] and now - search["first_match_at"] < 0.35 \
+                    and now < search["deadline"]:
+                QTimer.singleShot(80, lambda seq=request_id: self.resolve_browser_page(seq))
+                return
+            self.browser_searches.pop(request_id, None)
+            activation_id = self.browser_bridge.activate_match(request_id, match)
+            if activation_id is None:
+                self.browser_focus_notice(self.tr(
+                    "A matching tab was found, but the browser could not switch to it. No new page was opened.",
+                    "Un onglet correspondant a été trouvé, mais le navigateur n’a pas pu l’activer. Aucune nouvelle page n’a été ouverte."
+                ))
+                return
+            QTimer.singleShot(250, lambda aid=activation_id, seq=request_id, row=match, tries=0:
+                              self.check_browser_activation(aid, seq, row, tries))
+            return
+        if status["complete"]:
+            self.browser_searches.pop(request_id, None)
+            QDesktopServices.openUrl(QUrl(search["url"]))
+            return
+        if now < search["deadline"]:
+            QTimer.singleShot(120, lambda seq=request_id: self.resolve_browser_page(seq))
+            return
+        self.browser_searches.pop(request_id, None)
+        self.browser_focus_notice(self.tr(
+            "The browser extension did not answer, so no new page was opened. Check that it is enabled and paired in Chrome and Edge.",
+            "L’extension navigateur n’a pas répondu : aucune nouvelle page n’a été ouverte. Vérifiez qu’elle est activée et associée dans Chrome et Edge."
+        ))
+
+    def check_browser_activation(self, activation_id, request_id, match, attempts):
+        result = self.browser_bridge.activation_result(activation_id)
+        if result is True:
+            return
+        if attempts >= 8:
+            self.browser_focus_notice(self.tr(
+                "A matching tab was found, but the browser did not confirm the switch. No duplicate page was opened.",
+                "Un onglet correspondant a été trouvé, mais le navigateur n’a pas confirmé le changement. Aucune page en double n’a été ouverte."
+            ))
+            return
+        if result is False:
+            activation_id = self.browser_bridge.activate_match(request_id, match)
+            if activation_id is None:
+                self.browser_focus_notice(self.tr(
+                    "A matching tab was found, but the browser could not switch to it. No new page was opened.",
+                    "Un onglet correspondant a été trouvé, mais le navigateur n’a pas pu l’activer. Aucune nouvelle page n’a été ouverte."
+                ))
+                return
+        QTimer.singleShot(250, lambda aid=activation_id, seq=request_id, row=match, tries=attempts + 1:
+                          self.check_browser_activation(aid, seq, row, tries))
+
+    def browser_focus_notice(self, message):
+        QToolTip.showText(QCursor.pos(), message)
+
+    def install_hotkey_filter(self):
+        if self.fast_farm_filter is None:
+            self.fast_farm_filter = FastFarmHotkeyFilter(self.hotkey_callbacks)
+            QApplication.instance().installNativeEventFilter(self.fast_farm_filter)
+        else:
+            self.fast_farm_filter.callbacks = self.hotkey_callbacks
 
     def update_fast_farm_disclosure(self, opened):
         self.fast_farm_disclosure.setArrowType(Qt.ArrowType.DownArrow if opened else Qt.ArrowType.RightArrow)
+        session = next((row for row in self.state.get("fast_farm_sessions", [])
+                        if row.get("id") == self.fast_farm_session_id), None)
+        count = int((session or {}).get("scan_count", 0))
+        self.fast_farm_disclosure.setText(self.tr(
+            f"Fast Farm · quick capture · {count} scans this session",
+            f"Fast Farm · capture rapide · {count} scans cette session"
+        ))
+        if hasattr(self, "fast_farm_session_count_label"):
+            self.fast_farm_session_count_label.setText(self.tr(
+                f"This app session · {count} scans launched",
+                f"Cette session de l’application · {count} scans lancés"
+            ))
 
     def update_fast_farm_status(self, message=None):
         if message:
@@ -725,47 +1293,212 @@ class App(QWidget):
             return
         shortcut = self.state.get("fast_farm_hotkey", "")
         target = self.state.get("fast_farm_target")
-        if shortcut and target:
-            self.fast_farm_status.setText(self.tr(
-                f"Shortcut {shortcut} · target: {target.get('label', target.get('slug', 'MetaMob'))}",
-                f"Raccourci {shortcut} · cible : {target.get('label', target.get('slug', 'MetaMob'))}"
-            ))
-        elif shortcut:
-            self.fast_farm_status.setText(self.tr(
-                f"Shortcut {shortcut} saved · choose a MetaMob quest once in the sync screen to set the Fast Farm target.",
-                f"Raccourci {shortcut} enregistré · choisissez une quête MetaMob dans l’écran de synchronisation pour définir la cible Fast Farm."
-            ))
+        status = []
+        if self.api is None:
+            status.append(self.tr("Enter your MetaMob API key below to load your server and quests.",
+                                  "Saisissez votre clé API MetaMob ci-dessous pour charger vos serveurs et quêtes."))
+        elif not self.quests:
+            status.append(self.tr("No active MetaMob quests were found.", "Aucune quête MetaMob active trouvée."))
+        elif not target:
+            status.append(self.tr("Select the server and quest Fast Farm should update.",
+                                  "Choisissez le serveur et la quête à mettre à jour avec Fast Farm."))
         else:
-            self.fast_farm_status.setText(self.tr(
-                "Choose a shortcut with Ctrl, Alt, or Windows plus a key, then save it.",
-                "Choisissez un raccourci avec Ctrl, Alt ou Windows et une touche, puis enregistrez-le."
-            ))
+            status.append(self.tr(f"Target: {target.get('label', target.get('slug', 'MetaMob'))}",
+                                  f"Cible : {target.get('label', target.get('slug', 'MetaMob'))}"))
+        if shortcut:
+            status.append(self.tr(f"Shortcut {shortcut} saved", f"Raccourci {shortcut} enregistré"))
+        else:
+            status.append(self.tr("Choose a shortcut with Ctrl, Alt, or Windows plus a key, then save it.",
+                                  "Choisissez un raccourci avec Ctrl, Alt ou Windows et une touche, puis enregistrez-le."))
+        self.fast_farm_status.setText(" · ".join(status))
+        if hasattr(self, "fast_farm_api_status"):
+            if self.api is not None:
+                self.fast_farm_api_status.setText(self.tr(
+                    "MetaMob key saved on this PC · quests refresh automatically every five minutes.",
+                    "Clé MetaMob enregistrée sur ce PC · actualisation automatique des quêtes toutes les cinq minutes."
+                ))
+            elif keyring.get_password("ArchiScanner", "metamob"):
+                self.fast_farm_api_status.setText(self.tr(
+                    "A saved MetaMob key was found. Click Load quests to reuse it.",
+                    "Une clé MetaMob enregistrée a été trouvée. Cliquez sur Charger les quêtes pour la réutiliser."
+                ))
+            else:
+                self.fast_farm_api_status.setText(self.tr(
+                    "Your API key is stored securely in Windows Credential Manager after connection.",
+                    "Après connexion, votre clé API est conservée dans le Gestionnaire d’informations d’identification Windows."
+                ))
+        if hasattr(self, "fast_farm_overview"):
+            if target:
+                self.fast_farm_overview.setText(self.tr(
+                    f"Fast Farm adds each entered capture directly to {target.get('label', target.get('slug', 'your MetaMob quest'))}.",
+                    f"Fast Farm ajoute chaque capture saisie directement à {target.get('label', target.get('slug', 'votre quête MetaMob'))}."
+                ))
+            else:
+                self.fast_farm_overview.setText(self.tr(
+                    "Fast Farm: hover an archi/boss soul stone, press your shortcut, enter the count, and add it directly to MetaMob. Select its target in Fast Farm below.",
+                    "Fast Farm : survolez une pierre d’âme d’archi/boss, utilisez votre raccourci, saisissez le nombre et ajoutez-le directement à MetaMob. Choisissez la cible Fast Farm ci-dessous."
+                ))
 
     def refresh_fast_farm_history(self):
         history = self.state.get("fast_farm_history", [])
         self.fast_farm_history_table.setRowCount(0)
-        for entry in history[:30]:
+        sessions = self.state.get("fast_farm_sessions", [])
+
+        def add_session_header(label):
+            row = self.fast_farm_history_table.rowCount()
+            self.fast_farm_history_table.insertRow(row)
+            header = QTableWidgetItem(label)
+            header.setBackground(QColor("#363943"))
+            header.setForeground(QColor("#f0cb72"))
+            self.fast_farm_history_table.setItem(row, 0, header)
+            self.fast_farm_history_table.setSpan(row, 0, 1, 4)
+
+        def add_history_entry(entry):
             row = self.fast_farm_history_table.rowCount()
             self.fast_farm_history_table.insertRow(row)
             values = (entry.get("time", ""), entry.get("name", ""),
                       str(entry.get("quantity", "")), entry.get("result", ""))
             for column, value in enumerate(values):
-                self.fast_farm_history_table.setItem(row, column, QTableWidgetItem(value))
+                cell = QTableWidgetItem(value)
+                cell.setData(Qt.ItemDataRole.UserRole, entry.get("id", ""))
+                self.fast_farm_history_table.setItem(row, column, cell)
+
+        remaining = list(history)
+        for session in sessions:
+            session_id = session.get("id")
+            entries = [entry for entry in remaining if entry.get("session_id") == session_id]
+            remaining = [entry for entry in remaining if entry.get("session_id") != session_id]
+            if not entries and not session.get("scan_count"):
+                continue
+            started = str(session.get("started_at", "")).replace("T", " ")
+            label = self.tr("App session", "Session de l’application")
+            if started:
+                label += f" · {started}"
+            label += self.tr(
+                f" · {session.get('scan_count', 0)} scans launched",
+                f" · {session.get('scan_count', 0)} scans lancés"
+            )
+            add_session_header(label)
+            for entry in entries:
+                add_history_entry(entry)
+
+        if remaining:
+            add_session_header(self.tr(
+                "Older entries · read-only (original MetaMob quest was not saved)",
+                "Anciennes entrées · lecture seule (la quête MetaMob d’origine n’a pas été enregistrée)"
+            ))
+            for entry in remaining:
+                add_history_entry(entry)
+
+    def edit_fast_farm_history(self, row, _column):
+        item = self.fast_farm_history_table.item(row, 1)
+        if item is None:
+            return
+        entry_id = item.data(Qt.ItemDataRole.UserRole)
+        entry = next((row for row in self.state.get("fast_farm_history", [])
+                      if row.get("id") == entry_id), None)
+        if entry is None:
+            return
+        target = entry.get("target") or {}
+        if not target.get("slug"):
+            self.fast_farm_notice(self.tr(
+                "This entry has no saved MetaMob target, so it cannot be updated safely.",
+                "Cette ligne n’a pas de cible MetaMob enregistrée ; elle ne peut pas être modifiée sans risque."
+            ))
+            return
+        if self.api is None:
+            if not self.refresh_quests(quiet=True):
+                self.fast_farm_notice(self.tr(
+                    "Connect MetaMob before correcting a capture.",
+                    "Connectez MetaMob avant de corriger une capture."
+                ))
+                return
+        pointer = QCursor.pos()
+        dialog = FastFarmDialog(
+            entry.get("key"), (pointer.x(), pointer.y()), self.tr,
+            target.get("label", target.get("slug", "MetaMob")),
+            quantity=int(entry.get("quantity", 1)),
+            submit_label=self.tr("Save and update MetaMob", "Enregistrer et mettre à jour MetaMob"),
+            edit_mode=True,
+        )
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            key, quantity = dialog.selection()
+            if not key:
+                self.fast_farm_notice(self.tr("Choose a monster from the list.",
+                                              "Choisissez un monstre dans la liste."))
+                return
+            self.update_fast_farm_history_entry(entry, key, quantity)
 
     def remember_fast_farm_target(self, index):
-        if index < 0 or self.sync_choosing:
+        if index < 0:
             return
-        server = self.server.currentData()
-        slug = self.quest.itemData(index)
+        server = self.fast_farm_server.currentData()
+        slug = self.fast_farm_quest.itemData(index)
         if not server or not slug:
             return
         quest = next((item for item in self.quests if item.get("slug") == slug), None)
-        target = {"server": server, "slug": slug, "label": self.quest.itemText(index)}
+        target = {"server": server, "slug": slug, "label": self.fast_farm_quest.itemText(index)}
         if quest:
             target["parallel"] = quest.get("parallel_quests", [])
         self.state["fast_farm_target"] = target
-        self.state["links"][server] = slug
         self.store.save()
+        self.update_fast_farm_status()
+
+    def update_fast_farm_target_choices(self):
+        if not hasattr(self, "fast_farm_server"):
+            return
+        target = self.state.get("fast_farm_target") or {}
+        if self.api is not None and target and not any(q.get("slug") == target.get("slug") for q in self.quests):
+            target = {}
+            self.state["fast_farm_target"] = None
+            self.store.save()
+        servers = {name_key(q["server"]["name"]): q["server"]["name"] for q in self.quests}
+        self.fast_farm_server.blockSignals(True)
+        self.fast_farm_server.clear()
+        for key, label in sorted(servers.items()):
+            self.fast_farm_server.addItem(label, key)
+        server_index = self.fast_farm_server.findData(target.get("server"))
+        self.fast_farm_server.setCurrentIndex(server_index)
+        self.fast_farm_server.setEnabled(bool(servers))
+        self.fast_farm_server.blockSignals(False)
+        self.fast_farm_target_form.setVisible(bool(servers))
+        self.update_fast_farm_quests()
+
+    def connect_fast_farm_api(self):
+        supplied_key = self.fast_farm_key.text().strip()
+        if self.refresh_quests(supplied_key=supplied_key):
+            self.fast_farm_key.clear()
+            self.fast_farm_key.setPlaceholderText(self.tr(
+                "Key saved · paste another only to change it", "Clé enregistrée · collez-en une autre uniquement pour la modifier"
+            ))
+            self.fast_farm_connect_button.setText(self.tr("Refresh quests", "Actualiser les quêtes"))
+
+    def load_saved_fast_farm_api(self):
+        if self.api is None and keyring.get_password("ArchiScanner", "metamob"):
+            self.refresh_quests(quiet=True)
+
+    def update_fast_farm_quests(self, *_):
+        if not hasattr(self, "fast_farm_quest"):
+            return
+        server = self.fast_farm_server.currentData()
+        target = self.state.get("fast_farm_target") or {}
+        self.fast_farm_quest.blockSignals(True)
+        self.fast_farm_quest.clear()
+        for quest in self.quests:
+            if name_key(quest["server"]["name"]) != server:
+                continue
+            kind = quest["quest_template"]["quest_type"]["name"].get("fr", "")
+            name = quest.get("character_name") or kind
+            label = f"{name} · {quest['server']['name']} · {kind} · {quest['slug']}"
+            self.fast_farm_quest.addItem(label, quest["slug"])
+            self.fast_farm_quest.setItemData(self.fast_farm_quest.count() - 1,
+                                             quest["server"]["game_version"]["name"],
+                                             Qt.ItemDataRole.ToolTipRole)
+        quest_index = (self.fast_farm_quest.findData(target.get("slug"))
+                       if target.get("server") == server else -1)
+        self.fast_farm_quest.setCurrentIndex(quest_index)
+        self.fast_farm_quest.setEnabled(bool(server and self.fast_farm_quest.count()))
+        self.fast_farm_quest.blockSignals(False)
         self.update_fast_farm_status()
 
     @staticmethod
@@ -806,6 +1539,8 @@ class App(QWidget):
             if self.hotkey_registered:
                 WIN.UnregisterHotKey(None, FAST_FARM_HOTKEY_ID)
                 self.hotkey_registered = False
+            self.hotkey_callbacks.pop(FAST_FARM_HOTKEY_ID, None)
+            self.install_hotkey_filter()
             self.state["fast_farm_hotkey"] = ""
             self.store.save()
             self.update_fast_farm_status()
@@ -815,10 +1550,17 @@ class App(QWidget):
         except ValueError as error:
             self.update_fast_farm_status(str(error))
             return
+        if normalize_shortcut_text(text) in dosoft_reserved_shortcuts():
+            self.update_fast_farm_status(self.tr(
+                "That shortcut is reserved by the switcher. Choose another.",
+                "Ce raccourci est réservé par le basculeur. Choisissez-en un autre."
+            ))
+            return
         previous = self.state.get("fast_farm_hotkey", "")
         if self.hotkey_registered:
             WIN.UnregisterHotKey(None, FAST_FARM_HOTKEY_ID)
             self.hotkey_registered = False
+        self.hotkey_callbacks.pop(FAST_FARM_HOTKEY_ID, None)
         if not WIN.RegisterHotKey(None, FAST_FARM_HOTKEY_ID, modifiers | MOD_NOREPEAT, virtual_key):
             if previous:
                 try:
@@ -828,15 +1570,17 @@ class App(QWidget):
                     ))
                 except ValueError:
                     pass
+                if self.hotkey_registered:
+                    self.hotkey_callbacks[FAST_FARM_HOTKEY_ID] = self.fast_farm_capture
+                    self.install_hotkey_filter()
             self.update_fast_farm_status(self.tr(
                 "Windows could not register that shortcut. It may already be used by another app; choose another.",
                 "Windows n’a pas pu enregistrer ce raccourci. Il est peut-être déjà utilisé ; choisissez-en un autre."
             ))
             return
         self.hotkey_registered = True
-        if self.fast_farm_filter is None:
-            self.fast_farm_filter = FastFarmHotkeyFilter(self.fast_farm_capture)
-            QApplication.instance().installNativeEventFilter(self.fast_farm_filter)
+        self.hotkey_callbacks[FAST_FARM_HOTKEY_ID] = self.fast_farm_capture
+        self.install_hotkey_filter()
         self.state["fast_farm_hotkey"] = text
         self.store.save()
         self.update_fast_farm_status()
@@ -851,10 +1595,16 @@ class App(QWidget):
         except ValueError as error:
             self.update_fast_farm_status(str(error))
             return
+        if normalize_shortcut_text(text) in dosoft_reserved_shortcuts():
+            self.update_fast_farm_status(self.tr(
+                "That saved shortcut is reserved by the switcher. Choose another.",
+                "Ce raccourci enregistré est réservé par le basculeur. Choisissez-en un autre."
+            ))
+            return
         if WIN.RegisterHotKey(None, FAST_FARM_HOTKEY_ID, modifiers | MOD_NOREPEAT, virtual_key):
             self.hotkey_registered = True
-            self.fast_farm_filter = FastFarmHotkeyFilter(self.fast_farm_capture)
-            QApplication.instance().installNativeEventFilter(self.fast_farm_filter)
+            self.hotkey_callbacks[FAST_FARM_HOTKEY_ID] = self.fast_farm_capture
+            self.install_hotkey_filter()
         else:
             self.update_fast_farm_status(self.tr(
                 f"Shortcut {text} could not be registered; choose another in Fast Farm settings.",
@@ -864,75 +1614,113 @@ class App(QWidget):
     def fast_farm_capture(self):
         if self.fast_farm_busy:
             return
-        self.fast_farm_busy = True
-        try:
-            self.run_fast_farm_capture()
-        finally:
-            self.fast_farm_busy = False
+        self.run_fast_farm_capture()
 
     def run_fast_farm_capture(self):
         if self.running or self.editing:
             return
         if not is_dofus(WIN.GetForegroundWindow()):
-            self.showNormal()
-            self.raise_()
-            self.activateWindow()
-            QMessageBox.information(self, "Fast Farm", self.tr(
+            self.fast_farm_notice(self.tr(
                 "Bring Dofus to the front and hover over the soul stone before using your shortcut.",
                 "Affichez Dofus et survolez la pierre d’âme avant d’utiliser votre raccourci."
             ))
             return
         if self.api is None and not self.refresh_quests(quiet=True):
-            self.showNormal()
-            self.go(3)
-            self.raise_()
-            self.activateWindow()
-            self.connection.setText(self.tr("Connect MetaMob before using Fast Farm.",
-                                            "Connectez MetaMob avant d’utiliser Fast Farm."))
+            self.fast_farm_notice(self.tr(
+                "Fast Farm needs a MetaMob API key and target quest. Enter the key in the Fast Farm section first.",
+                "Fast Farm a besoin d’une clé API MetaMob et d’une quête cible. Saisissez d’abord la clé dans la section Fast Farm."
+            ))
             return
         if self.state.get("fast_farm_pending") and self.retry_fast_farm_pending():
             return
         target = self.state.get("fast_farm_target")
         if not target:
-            self.showNormal()
-            self.go(3)
-            self.raise_()
-            self.activateWindow()
-            self.connection.setText(self.tr(
-                "Choose a MetaMob quest once; Fast Farm will send each capture there.",
-                "Choisissez une quête MetaMob ; Fast Farm y enverra chaque capture."
+            self.fast_farm_notice(self.tr(
+                "Fast Farm has no target yet. Open Dorganizer and choose its server and quest in the Fast Farm section on the first page.",
+                "Fast Farm n’a pas encore de cible. Ouvrez Dorganizer et choisissez son serveur et sa quête dans la section Fast Farm de la première page."
             ))
             return
-        try:
-            text, _bounds, cursor = read_cursor_tooltip()
-            candidate = detect_monster_name(text)
-        except Exception as error:
-            self.showNormal()
-            self.raise_()
-            self.activateWindow()
-            QMessageBox.warning(self, "Fast Farm", str(error))
-            return
-        dialog = FastFarmDialog(candidate, cursor, self.tr, target.get("label", target.get("slug", "MetaMob")))
-        if dialog.exec() != QDialog.DialogCode.Accepted:
-            return
-        key, quantity = dialog.selection()
-        if not key:
-            QMessageBox.warning(self, "Fast Farm", self.tr(
-                "Choose a monster from the list.", "Choisissez un monstre dans la liste."
-            ))
-            return
-        self.submit_fast_farm(key, quantity)
+        cursor_point = wintypes.POINT()
+        WIN.GetCursorPos(ctypes.byref(cursor_point))
+        cursor = (cursor_point.x, cursor_point.y)
+        self.fast_farm_busy = True
+        self.count_fast_farm_launch()
+        self.fast_farm_progress = FastFarmProgressDialog(cursor, self.tr)
+        self.fast_farm_progress.show()
+        self.fast_farm_progress.raise_()
+        self.fast_farm_worker = FastFarmOCRWorker(cursor)
+        worker = self.fast_farm_worker
+        worker.result_ready.connect(
+            lambda text, detected_cursor, error, w=worker: self.finish_fast_farm_scan(
+                w, text, detected_cursor, error, target
+            )
+        )
+        worker.start()
 
-    def record_fast_farm(self, key, quantity, result):
+    def finish_fast_farm_scan(self, worker, text, cursor, error, target):
+        if getattr(self, "fast_farm_worker", None) is not worker:
+            return
+        self.fast_farm_worker = None
+        progress = getattr(self, "fast_farm_progress", None)
+        self.fast_farm_progress = None
+        if progress is not None:
+            progress.close()
+            progress.deleteLater()
+        worker.deleteLater()
+
+        candidate = detect_monster_name(text) if not error else None
+        if error:
+            notice = self.tr("Could not read the tooltip · choose the monster below.",
+                             "Infobulle illisible · choisissez le monstre ci-dessous.")
+        elif candidate is None:
+            notice = self.tr("Name not recognized automatically · choose the monster below.",
+                             "Nom non reconnu automatiquement · choisissez le monstre ci-dessous.")
+        else:
+            notice = None
+        dialog = FastFarmDialog(candidate, cursor, self.tr,
+                                target.get("label", target.get("slug", "MetaMob")), notice)
+        try:
+            if dialog.exec() == QDialog.DialogCode.Accepted:
+                key, quantity = dialog.selection()
+                if not key:
+                    self.fast_farm_notice(self.tr(
+                        "Choose a monster from the list.", "Choisissez un monstre dans la liste."
+                    ))
+                else:
+                    self.submit_fast_farm(key, quantity)
+        finally:
+            self.fast_farm_busy = False
+        if error:
+            self.fast_farm_notice(self.tr(
+                f"OCR issue: {error}", f"Problème OCR : {error}"
+            ))
+
+    def fast_farm_notice(self, message):
+        QToolTip.showText(QCursor.pos(), message)
+
+    def count_fast_farm_launch(self):
+        session = next((row for row in self.state.get("fast_farm_sessions", [])
+                        if row.get("id") == self.fast_farm_session_id), None)
+        if session is None:
+            return
+        session["scan_count"] = int(session.get("scan_count", 0)) + 1
+        self.store.save()
+        self.update_fast_farm_disclosure(self.fast_farm_disclosure.isChecked())
+
+    def record_fast_farm(self, key, quantity, result, target=None, submitted=False, session_id=None):
         history = self.state.setdefault("fast_farm_history", [])
         history.insert(0, {
+            "id": new_id(),
             "time": datetime.now().strftime("%Y-%m-%d %H:%M"),
+            "session_id": session_id or self.fast_farm_session_id,
             "key": key,
             "name": CATALOG[key]["name"],
             "quantity": quantity,
             "result": result,
+            "submitted": bool(submitted),
+            "target": dict(target or {}),
         })
-        del history[100:]
+        del history[500:]
         self.store.save()
         self.refresh_fast_farm_history()
         self.update_fast_farm_status(result)
@@ -957,16 +1745,20 @@ class App(QWidget):
                     "Ce monstre n’est pas dans la quête MetaMob sélectionnée. Choisissez une autre quête puis réessayez."
                 ))
             self.state["fast_farm_pending"] = {
-                "plan": plan, "key": key, "quantity": quantity,
+                "kind": "capture", "plan": plan, "key": key, "quantity": quantity,
+                "target": dict(target), "session_id": self.fast_farm_session_id,
             }
             self.store.save()
             self.api.apply(plan)
             self.state["fast_farm_pending"] = None
             self.store.save()
-            self.record_fast_farm(key, quantity, self.tr("Added to MetaMob", "Ajouté à MetaMob"))
+            self.record_fast_farm(key, quantity, self.tr("Added to MetaMob", "Ajouté à MetaMob"),
+                                  target=target, submitted=True)
         except Exception as error:
-            self.record_fast_farm(key, quantity, self.tr("Not sent · check MetaMob", "Non envoyé · vérifiez MetaMob"))
-            QMessageBox.warning(self, "Fast Farm", str(error))
+            self.record_fast_farm(key, quantity, self.tr("Not sent · check MetaMob", "Non envoyé · vérifiez MetaMob"),
+                                  target=target, submitted=False)
+            self.fast_farm_notice(self.tr(f"Fast Farm update failed: {error}",
+                                          f"Échec de l’envoi Fast Farm : {error}"))
 
     def retry_fast_farm_pending(self):
         pending = self.state.get("fast_farm_pending")
@@ -976,16 +1768,101 @@ class App(QWidget):
             self.api.apply(pending["plan"])
             self.state["fast_farm_pending"] = None
             self.store.save()
-            self.record_fast_farm(pending["key"], pending["quantity"],
-                                  self.tr("Added to MetaMob · retried", "Ajouté à MetaMob · nouvel essai"))
+            if pending.get("kind") == "history_edit":
+                self.commit_fast_farm_history_edit(pending)
+            else:
+                self.record_fast_farm(
+                    pending["key"], pending["quantity"],
+                    self.tr("Added to MetaMob · retried", "Ajouté à MetaMob · nouvel essai"),
+                    target=pending.get("target"), submitted=True,
+                    session_id=pending.get("session_id"),
+                )
             return True
         except Exception as error:
             self.update_fast_farm_status(self.tr(
                 f"Previous MetaMob update is still pending: {error}",
                 f"Un envoi MetaMob précédent reste en attente : {error}"
             ))
-            QMessageBox.warning(self, "Fast Farm", str(error))
+            self.fast_farm_notice(self.tr(f"Fast Farm retry failed: {error}",
+                                          f"Nouvel essai Fast Farm échoué : {error}"))
             return True
+
+    def update_fast_farm_history_entry(self, entry, key, quantity):
+        if self.state.get("fast_farm_pending"):
+            self.fast_farm_notice(self.tr(
+                "Resolve the pending MetaMob update before editing another capture.",
+                "Terminez l’envoi MetaMob en attente avant de corriger une autre capture."
+            ))
+            return
+        target = entry.get("target") or {}
+        slug = target.get("slug")
+        quest = next((row for row in self.quests if row.get("slug") == slug), None)
+        if quest is None:
+            if not self.refresh_quests(quiet=True):
+                self.fast_farm_notice(self.tr(
+                    "MetaMob could not be refreshed. Check your connection and API key.",
+                    "Impossible d’actualiser MetaMob. Vérifiez votre connexion et votre clé API."
+                ))
+                return
+            quest = next((row for row in self.quests if row.get("slug") == slug), None)
+        if quest is None:
+            self.fast_farm_notice(self.tr(
+                "The original MetaMob quest is no longer active, so this capture cannot be corrected.",
+                "La quête MetaMob d’origine n’est plus active ; cette capture ne peut pas être corrigée."
+            ))
+            return
+
+        deltas = {}
+        old_key = entry.get("key")
+        if old_key not in CATALOG or key not in CATALOG:
+            self.fast_farm_notice(self.tr("The saved monster data is incomplete.",
+                                          "Les données du monstre enregistré sont incomplètes."))
+            return
+        if entry.get("submitted"):
+            deltas[old_key] = deltas.get(old_key, 0) - int(entry.get("quantity", 0))
+        deltas[key] = deltas.get(key, 0) + int(quantity)
+        try:
+            plan = self.api.plan(
+                slug, deltas, target.get("parallel", quest.get("parallel_quests", [])), "add"
+            )
+            if plan["missing"] or not plan["changes"]:
+                raise ValueError(self.tr(
+                    "The old or corrected monster is not in the original MetaMob quest.",
+                    "L’ancien monstre ou le monstre corrigé n’est pas dans la quête MetaMob d’origine."
+                ))
+            pending = {
+                "kind": "history_edit", "plan": plan, "entry_id": entry.get("id"),
+                "key": key, "quantity": int(quantity), "target": target,
+            }
+            self.state["fast_farm_pending"] = pending
+            self.store.save()
+            self.api.apply(plan)
+            self.state["fast_farm_pending"] = None
+            self.store.save()
+            self.commit_fast_farm_history_edit(pending)
+        except Exception as error:
+            self.fast_farm_notice(self.tr(
+                f"Could not update MetaMob; the history entry was left unchanged: {error}",
+                f"MetaMob n’a pas pu être mis à jour ; l’historique reste inchangé : {error}"
+            ))
+
+    def commit_fast_farm_history_edit(self, pending):
+        entry = next((row for row in self.state.get("fast_farm_history", [])
+                      if row.get("id") == pending.get("entry_id")), None)
+        if entry is None:
+            return
+        key = pending["key"]
+        entry.update({
+            "key": key,
+            "name": CATALOG[key]["name"],
+            "quantity": int(pending["quantity"]),
+            "result": self.tr("Corrected in MetaMob", "Corrigé dans MetaMob"),
+            "submitted": True,
+            "target": dict(pending.get("target") or entry.get("target") or {}),
+        })
+        self.store.save()
+        self.refresh_fast_farm_history()
+        self.update_fast_farm_status(entry["result"])
 
     def update_selection_hint(self, *_):
         t = self.tr
@@ -1115,10 +1992,10 @@ class App(QWidget):
         self.panel.adjustSize()
 
     def warn(self, error):
-        QMessageBox.warning(self, "ArchiScanner", str(error))
+        QMessageBox.warning(self, APP_NAME, str(error))
 
     def choice(self, message, options):
-        dialog = QMessageBox(QMessageBox.Icon.Question, "ArchiScanner", message, parent=self)
+        dialog = QMessageBox(QMessageBox.Icon.Question, APP_NAME, message, parent=self)
         buttons = {dialog.addButton(label, QMessageBox.ButtonRole.ActionRole): value
                    for value, label in options}
         cancel = dialog.addButton(self.tr("Cancel", "Annuler"), QMessageBox.ButtonRole.RejectRole)
@@ -1640,8 +2517,8 @@ class App(QWidget):
         self.connected_actions = QHBoxLayout()
         self.refresh_button = self.button(t("Refresh quests", "Actualiser les quêtes"), self.refresh_quests,
                                           icon=QStyle.StandardPixmap.SP_BrowserReload,
-                                          hint=t("Refresh now. MetaMob also refreshes automatically every five minutes while ArchiScanner is open.",
-                                                 "Actualiser maintenant. MetaMob s’actualise aussi toutes les cinq minutes lorsque ArchiScanner est ouvert."))
+                                          hint=t("Refresh now. MetaMob also refreshes automatically every five minutes while Dorganizer is open.",
+                                                 "Actualiser maintenant. MetaMob s’actualise aussi toutes les cinq minutes lorsque Dorganizer est ouvert."))
         self.change_key_button = self.button(t("Change API key", "Changer de clé API"), self.change_api_key)
         self.connected_actions.addWidget(self.refresh_button)
         self.connected_actions.addWidget(self.change_key_button)
@@ -1657,8 +2534,6 @@ class App(QWidget):
         self.quest = QComboBox()
         self.server.currentIndexChanged.connect(self.sync_choices)
         self.quest.currentIndexChanged.connect(self.update_sync_access)
-        self.quest.currentIndexChanged.connect(self.remember_fast_farm_target)
-        self.quest.activated.connect(self.remember_fast_farm_target)
         form.addRow(t("Server", "Serveur"), self.server)
         form.addRow(t("MetaMob quest", "Quête MetaMob"), self.quest)
         options_layout.addWidget(form_widget)
@@ -1789,6 +2664,9 @@ class App(QWidget):
             if not key:
                 self.connection.setText(t("Paste your MetaMob API key to connect.",
                                           "Collez votre clé API MetaMob pour vous connecter."))
+                if hasattr(self, "fast_farm_api_status"):
+                    self.fast_farm_api_status.setText(t("Enter an API key above to load Fast Farm targets.",
+                                                        "Saisissez une clé API ci-dessus pour charger les cibles Fast Farm."))
                 if not quiet:
                     self.warn(t("Enter your API key.", "Saisissez votre clé API."))
                 return False
@@ -1807,6 +2685,18 @@ class App(QWidget):
             self.api = api
             self.portraits.load(key)
             self.sync_servers()
+            self.update_fast_farm_target_choices()
+            if hasattr(self, "fast_farm_key"):
+                self.fast_farm_key.clear()
+                self.fast_farm_key.setPlaceholderText(t(
+                    "Key saved · paste another only to change it",
+                    "Clé enregistrée · collez-en une autre uniquement pour la modifier"
+                ))
+                self.fast_farm_connect_button.setText(t("Refresh quests", "Actualiser les quêtes"))
+                self.fast_farm_api_status.setText(t(
+                    f"Connected · {len(self.quests)} active quests loaded. Key saved on this PC.",
+                    f"Connecté · {len(self.quests)} quêtes en cours chargées. Clé enregistrée sur ce PC."
+                ))
             self.key.setPlaceholderText(t("Key saved · enter another to change",
                                          "Clé enregistrée · saisissez-en une autre pour la modifier"))
             self.quest_refresh_timer.start()
@@ -1815,6 +2705,10 @@ class App(QWidget):
         except Exception as error:
             self.connection.setText(t(f"Could not load MetaMob data: {error}",
                                       f"Impossible de charger MetaMob : {error}"))
+            if hasattr(self, "fast_farm_api_status"):
+                self.fast_farm_api_status.setText(t(f"Could not load quests: {error}",
+                                                    f"Impossible de charger les quêtes : {error}"))
+                self.fast_farm_target_form.hide()
             if quiet and self.api is None:
                 self.update_sync_access()
             elif not quiet:
@@ -2004,39 +2898,80 @@ class App(QWidget):
         self.state["links"][plan["server"]] = plan["slug"]
         self.state["pending"] = None
         self.store.save()
-        QMessageBox.information(self, "ArchiScanner",
+        QMessageBox.information(self, APP_NAME,
                                 self.tr("MetaMob sync complete.", "Synchronisation MetaMob terminée."))
 
     def closeEvent(self, event):
         self.pause()
+        for farm_session in self.state.get("fast_farm_sessions", []):
+            if farm_session.get("id") == self.fast_farm_session_id:
+                farm_session["ended_at"] = datetime.now().isoformat(timespec="minutes")
+                break
+        self.state.pop("fast_farm_current_session_id", None)
+        self.store.save()
+        worker = getattr(self, "fast_farm_worker", None)
+        if worker is not None and worker.isRunning():
+            worker.wait()
         if self.hotkey_registered:
             WIN.UnregisterHotKey(None, FAST_FARM_HOTKEY_ID)
             self.hotkey_registered = False
         if self.fast_farm_filter is not None:
             QApplication.instance().removeNativeEventFilter(self.fast_farm_filter)
             self.fast_farm_filter = None
+        for hotkey_id in self.browser_hotkey_ids:
+            WIN.UnregisterHotKey(None, hotkey_id)
+        self.browser_hotkey_ids.clear()
+        self.hotkey_callbacks.clear()
+        self.browser_bridge.stop()
         if self.editing:
             self.adjust()
         for area in self.areas.values():
             area.close()
         self.panel.hide()
+        self.stop_dosoft()
         super().closeEvent(event)
 
 
 if __name__ == "__main__":
-    ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("ArchiScanner.Desktop")
-    app = QApplication(sys.argv)
-    app.setWindowIcon(QIcon(str(APP_ICON)))
-    app.setStyleSheet(STYLE)
-    try:
-        store = Store()
-        store.path.parent.mkdir(exist_ok=True)
-        lock = QLockFile(str(store.path.with_suffix(".lock")))
-        if not lock.tryLock(0):
-            raise ValueError("ArchiScanner is already running / est déjà ouvert.")
-        window = App(store)
-    except (OSError, ValueError) as error:
-        QMessageBox.critical(None, "ArchiScanner", str(error))
-        sys.exit(1)
-    window.show()
-    sys.exit(app.exec())
+    if "--switcher" in sys.argv or "--dosoft" in sys.argv:
+        if not DOSOFT_RUNTIME_DIR.is_dir():
+            raise FileNotFoundError(f"Switcher runtime folder is missing: {DOSOFT_RUNTIME_DIR}")
+        # Windows elevation can start the switcher with a fresh environment. Recover
+        # the bridge pairing code from the extension's generated local config.
+        if not os.environ.get("ARCHISCANNER_BROWSER_BRIDGE_CODE"):
+            try:
+                pairing_config = json.loads(
+                    (BROWSER_EXTENSION_DIR / "pairing-code.json").read_text(encoding="utf-8")
+                )
+                pairing_code = pairing_config.get("pairing_code", "")
+                if pairing_code:
+                    os.environ["ARCHISCANNER_BROWSER_BRIDGE_CODE"] = pairing_code
+            except (OSError, ValueError, TypeError):
+                pass
+        os.environ.setdefault("ARCHISCANNER_BROWSER_BRIDGE_URL", "http://127.0.0.1:47651")
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Dorganizer.Switcher")
+        os.chdir(DOSOFT_RUNTIME_DIR)
+        sys.path.insert(0, str(DOSOFT_RUNTIME_DIR))
+        from main import OrganizerApp, is_admin, run_as_admin
+        if not is_admin():
+            run_as_admin()
+            raise SystemExit(0)
+        OrganizerApp().gui.run()
+    else:
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Dorganizer.Desktop")
+        app = QApplication(sys.argv)
+        app.setApplicationName(APP_NAME)
+        app.setWindowIcon(QIcon(str(APP_ICON)))
+        app.setStyleSheet(STYLE)
+        try:
+            store = Store()
+            store.path.parent.mkdir(exist_ok=True)
+            lock = QLockFile(str(store.path.with_suffix(".lock")))
+            if not lock.tryLock(0):
+                raise ValueError("Dorganizer is already running / est déjà ouvert.")
+            window = App(store)
+        except (OSError, ValueError) as error:
+            QMessageBox.critical(None, APP_NAME, str(error))
+            sys.exit(1)
+        window.show()
+        sys.exit(app.exec())

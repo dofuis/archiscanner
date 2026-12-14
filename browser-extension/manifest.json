@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "Dorganizer Page Switcher",
+  "version": "1.4.0",
+  "icons": { "128": "dorganizer.png" },
+  "description": "Focus a saved browser page from a Dorganizer shortcut.",
+  "permissions": ["tabs", "storage", "alarms"],
+  "host_permissions": ["http://127.0.0.1:47651/*"],
+  "background": { "service_worker": "service-worker.js" },
+  "options_page": "options.html"
+}

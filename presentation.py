@@ -21,6 +21,13 @@ class AccentButton(QPushButton):
         self.paint_glow(resting)
 
     def paint_glow(self, amount):
+        # QVariantAnimation can deliver an empty QVariant as None on some
+        # PySide6/Qt combinations. Keep the last valid animation value then.
+        try:
+            amount = float(amount)
+        except (TypeError, ValueError):
+            amount = self.amount if self.amount is not None else self.resting
+        amount = max(0.0, min(1.0, amount))
         self.amount = amount
         color = QColor(self.color)
         color.setAlpha(round(115 * amount))

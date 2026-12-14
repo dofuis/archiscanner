@@ -3,21 +3,33 @@ $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $vendor = Join-Path $root 'build\vendor\tesseract'
 $executable = Join-Path $vendor 'tesseract.exe'
 $data = Join-Path $vendor 'tessdata'
-New-Item -ItemType Directory -Force -Path $vendor | Out-Null
-
 if (!(Test-Path $executable)) {
-    $installer = Join-Path $root 'build\tesseract-setup.exe'
-    $installerUrl = 'https://github.com/tesseract-ocr/tesseract/releases/download/5.5.3/tesseract-ocr-w64-setup-5.5.3.20260724.exe'
-    Invoke-WebRequest $installerUrl -OutFile $installer
-    $expectedHash = 'BEE9E3434BD94FD65387D9BE28CD467A41F61B1275383B55B0F59A1331270AE4'
-    if ((Get-FileHash $installer -Algorithm SHA256).Hash -ne $expectedHash) {
-        throw 'Tesseract installer checksum mismatch.'
+    $candidates = @(
+        (Join-Path $env:ProgramFiles 'Tesseract-OCR'),
+        (Join-Path ${env:ProgramFiles(x86)} 'Tesseract-OCR'),
+        (Join-Path $env:LOCALAPPDATA 'Programs\Tesseract-OCR')
+    )
+    $source = $candidates | Where-Object {
+        $_ -and (Test-Path (Join-Path $_ 'tesseract.exe')) -and (Test-Path (Join-Path $_ 'tessdata'))
+    } | Select-Object -First 1
+    if (!$source) {
+        $command = Get-Command tesseract.exe -ErrorAction SilentlyContinue
+        if ($command) {
+            $commandDirectory = Split-Path -Parent $command.Source
+            if ((Test-Path (Join-Path $commandDirectory 'tesseract.exe')) -and
+                (Test-Path (Join-Path $commandDirectory 'tessdata'))) {
+                $source = $commandDirectory
+            }
+        }
     }
-    $arguments = "/S /D=`"$vendor`""
-    $process = Start-Process -FilePath $installer -ArgumentList $arguments -PassThru -Wait -WindowStyle Hidden
-    if ($process.ExitCode -ne 0 -or !(Test-Path $executable)) {
-        throw 'Tesseract installation failed.'
+    if (!$source) {
+        throw 'Tesseract was not found. Install 64-bit Tesseract OCR, then run this build again.'
     }
+
+    New-Item -ItemType Directory -Force -Path $vendor | Out-Null
+    Copy-Item (Join-Path $source 'tesseract.exe') $vendor -Force
+    Get-ChildItem -Path $source -Filter '*.dll' -File | Copy-Item -Destination $vendor -Force
+    Copy-Item (Join-Path $source 'tessdata') $vendor -Recurse -Force
 }
 
 New-Item -ItemType Directory -Force -Path $data | Out-Null

@@ -36,6 +36,7 @@ class Store:
             "version": 2, "language": "Français", "areas": {}, "sessions": {},
             "links": {}, "pending": None, "scan_speed": 1.0,
             "fast_farm_history": [], "fast_farm_hotkey": "", "fast_farm_target": None,
+            "browser_pages": [], "browser_pairing_code": "",
         }
         if path.exists():
             stored = json.loads(path.read_text(encoding="utf-8"))

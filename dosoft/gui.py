@@ -1,0 +1,1195 @@
+# Modified for Dorganizer from LuframeCode's Dosoft (Apache License 2.0).
+import customtkinter as ctk
+import tkinter as tk
+from tkinter import messagebox
+import keyboard
+import threading
+import time
+import win32api
+import win32con
+import os
+from shortcut_conflicts import conflicts_with_archiscanner
+import webbrowser
+from PIL import Image, ImageTk
+from i18n_manager import I18nManager
+from config_manager import Config
+from app_version import APP_TITLE, ICON_PATH
+from debug_log import record as debug_record
+
+
+ctk.set_appearance_mode("Dark")  
+ctk.set_default_color_theme("blue")  
+
+class SettingsWindow(ctk.CTkToplevel):
+    def __init__(self, parent_gui):
+        super().__init__(parent_gui.root)
+        self.parent = parent_gui
+        self.app = parent_gui.app
+        self.title(self.app.i18n.t("settings_title", "⚙️ Paramètres"))
+        self.geometry("450x500")
+        self.minsize(350, 300)
+        self.attributes("-topmost", True)
+        self.resizable(True, True)
+
+        self.scroll_container = ctk.CTkScrollableFrame(self, fg_color="transparent")
+        self.scroll_container.pack(fill="both", expand=True, padx=5, pady=5)
+
+        title_font = ctk.CTkFont(size=16, weight="bold")
+
+        self.lbl_settings_radial = ctk.CTkLabel(self.scroll_container, text=self.app.i18n.t("settings_radial", "Roue de Focus (Radiale)"), font=title_font)
+        self.lbl_settings_radial.pack(pady=(20, 5))
+        frame_radial = ctk.CTkFrame(self.scroll_container)
+        frame_radial.pack(fill="x", padx=10, pady=5)
+        
+        self.var_radial = ctk.BooleanVar(value=self.app.config.data.get("radial_menu_active", True))
+        self.sw_radial = ctk.CTkSwitch(frame_radial, text=self.app.i18n.t("settings_radial_enable", "Activer la roue"), variable=self.var_radial, command=self.save_settings)
+        self.sw_radial.pack(pady=10)
+
+        frame_hk = ctk.CTkFrame(frame_radial, fg_color="transparent")
+        frame_hk.pack(pady=(0, 10))
+        
+        self.lbl_hk = ctk.CTkLabel(frame_hk, text=self.app.i18n.t("settings_hotkey", "Raccourci :"))
+        self.lbl_hk.pack(side="left", padx=5)
+        
+        current_val = self.app.config.data.get("radial_menu_hotkey", "alt+left_click")
+        btn_hk = ctk.CTkButton(frame_hk, text=current_val if current_val else self.app.i18n.t("none", "Aucun"), width=120, command=lambda: self.parent.catch_key("radial_menu_hotkey", btn_hk, allow_mouse=True))
+        btn_hk.pack(side="left", padx=5)
+        
+        self.parent.hotkey_btns["radial_menu_hotkey"] = btn_hk
+
+        btn_x = ctk.CTkButton(frame_hk, text="✖", width=25, fg_color="#c0392b", hover_color="#e74c3c", command=lambda: self.parent.clear_key("radial_menu_hotkey", btn_hk))
+        btn_x.pack(side="left", padx=5)
+
+        frame_language = ctk.CTkFrame(self.scroll_container)
+        frame_language.pack(fill="x", padx=10, pady=5)
+        self.lbl_language = ctk.CTkLabel(frame_language, text=self.app.i18n.t("settings_language", "Langue"))
+        self.lbl_language.pack(side="left", padx=8, pady=8)
+        self.var_language = ctk.StringVar(value=self.app.config.data.get("language", "fr"))
+        ctk.CTkOptionMenu(frame_language, values=["fr", "en", "pt"], variable=self.var_language, command=lambda _: self.save_settings()).pack(side="right", padx=8, pady=8)
+
+        frame_keyboard = ctk.CTkFrame(self.scroll_container)
+        frame_keyboard.pack(fill="x", padx=10, pady=5)
+        self.lbl_keyboard = ctk.CTkLabel(frame_keyboard, text=self.app.i18n.t("settings_keyboard_layout", "Disposition clavier"))
+        self.lbl_keyboard.pack(side="left", padx=8, pady=8)
+        self.var_keyboard_layout = ctk.StringVar(value=self.app.config.data.get("keyboard_layout", "azerty_fr"))
+        ctk.CTkOptionMenu(frame_keyboard, values=["azerty_fr", "qwerty_us"], variable=self.var_keyboard_layout, command=lambda _: self.save_settings()).pack(side="right", padx=8, pady=8)
+        
+        # --- BLOC MOTEUR NOTIFICATIONS (DEBUG) ---
+        frame_debug = ctk.CTkFrame(self.scroll_container)
+        frame_debug.pack(fill="x", padx=10, pady=5)
+        
+        self.lbl_debug = ctk.CTkLabel(frame_debug, text="Moteur Auto-Focus (Si bug)")
+        self.lbl_debug.pack(side="left", padx=8, pady=8)
+        
+        # On définit v2 par défaut
+        self.var_notif_api = ctk.StringVar(value=self.app.config.data.get("notif_api_mode", "v2"))
+        
+        # Le sélecteur avec les 3 versions
+        combo_debug = ctk.CTkOptionMenu(
+            frame_debug, 
+            values=["v1", "v2", "v3"], 
+            variable=self.var_notif_api, 
+            command=self.on_notif_api_change
+        )
+        combo_debug.pack(side="right", padx=8, pady=8)
+        self.parent.bind_i18n_tooltip(combo_debug, "tooltip_api_mode", "Changez de version si l'autofocus cesse de fonctionner.\nNécessite un redémarrage.")
+        
+        self.btn_close = ctk.CTkButton(self.scroll_container, text=self.app.i18n.t("settings_close", "Fermer"), fg_color="#7f8c8d", command=self.destroy)
+        self.btn_close.pack(pady=(20, 10))
+
+    def save_settings(self):
+        previous_language = self.app.config.data.get("language", "fr")
+        self.app.config.data["radial_menu_active"] = self.var_radial.get()
+        self.app.config.data["language"] = self.var_language.get()
+        self.app.config.data["keyboard_layout"] = self.var_keyboard_layout.get()
+        self.app.i18n.set_locale(self.var_language.get())
+        self.app.keymaps.set_layout(self.var_keyboard_layout.get())
+        self.app.setup_hotkeys()
+        self.app.config.save()
+        self.parent.apply_translations()
+        self.apply_translations()
+        self.app.config.data["notif_api_mode"] = self.var_notif_api.get()
+
+        if previous_language != self.var_language.get():
+            self.title(self.app.i18n.t("settings_title", "⚙️ Paramètres"))
+            
+    def on_notif_api_change(self, choice):
+        self.app.config.data["notif_api_mode"] = choice
+        self.app.config.save()
+        
+        rep = messagebox.askyesno(
+            "Redémarrage requis", 
+            "Pour appliquer le changement de moteur d'Autofocus, Dorganizer Switcher doit être redémarré", 
+            parent=self
+        )
+        if rep:
+            # On utilise ta fonction de fermeture native qui nettoie tout correctement
+            self.app.quit_app()
+            
+
+
+    def apply_translations(self):
+        self.title(self.app.i18n.t("settings_title", "⚙️ Paramètres"))
+        self.lbl_settings_radial.configure(text=self.app.i18n.t("settings_radial", "Roue de Focus (Radiale)"))
+        self.sw_radial.configure(text=self.app.i18n.t("settings_radial_enable", "Activer la roue"))
+        self.lbl_hk.configure(text=self.app.i18n.t("settings_hotkey", "Raccourci :"))
+        self.lbl_language.configure(text=self.app.i18n.t("settings_language", "Langue"))
+        self.lbl_keyboard.configure(text=self.app.i18n.t("settings_keyboard_layout", "Disposition clavier"))
+        self.btn_close.configure(text=self.app.i18n.t("settings_close", "Fermer"))
+
+
+class OrganizerGUI:
+    
+    def __init__(self, app_controller):
+        self.app = app_controller
+        self.root = ctk.CTk()
+        self.root.title(APP_TITLE)
+        
+        screen_w = self.root.winfo_screenwidth()
+        screen_h = self.root.winfo_screenheight()
+        win_w = min(screen_w - 40, 1120)
+        win_h = min(screen_h - 80, 850) 
+        x_pos = int((screen_w / 2) - (win_w / 2))
+        y_pos = int((screen_h / 2) - (win_h / 2))
+        self.root.geometry(f"{win_w}x{win_h}+{x_pos}+{y_pos}") 
+        
+        self.root.attributes("-topmost", True)
+        self.root.protocol("WM_DELETE_WINDOW", self.hide_to_tray)
+        self.original_app_refresh = self.app.refresh
+
+        
+
+        if ICON_PATH.is_file():
+            try: self.root.iconbitmap(str(ICON_PATH))
+            except: pass
+                
+        self.is_listening = False
+        self.browser_rows_by_key = {}
+        self.browser_tab_capture_context = {}
+        cfg = self.app.config.data 
+        
+        self.var_tooltips = ctk.BooleanVar(value=cfg.get("show_tooltips", True))
+        self.tooltip = tk.Toplevel(self.root)
+        self.tooltip.overrideredirect(True)
+        self.tooltip.attributes("-topmost", True)
+        self.tooltip_lbl = tk.Label(self.tooltip, text="", fg="#ecf0f1", bg="#2c3e50", font=("Segoe UI", 9), padx=6, pady=3, relief="solid", borderwidth=1)
+        self.tooltip_lbl.pack()
+        self.tooltip.withdraw() 
+        
+        self.hotkey_btns = {}
+        self.hotkey_labels = {}
+        self.tooltip_i18n_map = {}
+
+        self.header_f = ctk.CTkFrame(self.root, fg_color="transparent")
+        self.header_f.pack(fill="x", padx=15, pady=(15, 5))
+        
+        logo_path = ICON_PATH.with_suffix(".png")
+        if logo_path.is_file():
+            with Image.open(logo_path) as logo:
+                logo_image = ctk.CTkImage(logo.copy(), size=(28, 28))
+            self.lbl_logo = ctk.CTkLabel(self.header_f, text="", image=logo_image)
+            self.lbl_logo.pack(side="left", padx=(0, 8))
+        self.lbl_app_title = ctk.CTkLabel(self.header_f, text=APP_TITLE, font=ctk.CTkFont(size=20, weight="bold"))
+
+        self.lbl_app_title.pack(side="left")
+        
+        self.btn_settings = ctk.CTkButton(self.header_f, text=self.app.i18n.t("header_settings", "⚙️ Paramètres"), fg_color="#34495e", hover_color="#2c3e50", width=120, command=self.open_settings)
+        self.btn_settings.pack(side="right")
+        self.bind_i18n_tooltip(self.btn_settings, "tooltip_settings", "Paramétrer la roue radiale")
+
+        self.btn_shortcuts = ctk.CTkButton(
+            self.header_f, text="", width=125, command=self.app.toggle_shortcuts,
+            fg_color="#237a52", hover_color="#2d9466"
+        )
+        self.btn_shortcuts.pack(side="right", padx=(0, 10))
+        self.update_shortcuts_button()
+
+        self.btn_tuto = ctk.CTkButton(self.header_f, text=self.app.i18n.t("header_tutorial", "🎓 Tuto"), fg_color="#8e44ad", hover_color="#9b59b6", width=80, command=self.launch_tutorial)
+        self.btn_tuto.pack(side="right", padx=(0, 10))
+
+        # --- NOUVEAU BOUTON OFF ---
+        self.btn_off = ctk.CTkButton(self.header_f, text=self.app.i18n.t("header_off", "🔴 OFF"), fg_color="#c0392b", hover_color="#e74c3c", width=60, command=self.app.quit_app)
+        self.btn_off.pack(side="right", padx=(0, 10))
+        self.bind_i18n_tooltip(self.btn_off, "tooltip_off", "Fermer complètement Dorganizer Switcher")
+        # --------------------------
+
+        self.frame_mode = ctk.CTkFrame(self.root)
+        self.frame_mode.pack(fill="x", padx=15, pady=5)
+        
+        self.lbl_controls = ctk.CTkLabel(self.frame_mode, text=self.app.i18n.t("label_controls", "Contrôler :"))
+        self.lbl_controls.pack(side="left", padx=10, pady=5)
+        
+        self.combo_mode = ctk.CTkOptionMenu(self.frame_mode, values=["ALL", "Team 1", "Team 2"], command=self.on_mode_change)
+        self.combo_mode.set(cfg.get("current_mode", "ALL"))
+        self.combo_mode.pack(side="left", padx=5, pady=5)
+
+        self.lbl_versions = ctk.CTkLabel(self.frame_mode, text=self.app.i18n.t("label_versions", "Versions :"))
+        self.lbl_versions.pack(side="left", padx=(20, 5), pady=5)
+        
+        self.combo_version = ctk.CTkOptionMenu(self.frame_mode, values=["Unity", "Rétro"], width=100, fg_color="#8e44ad", button_color="#9b59b6", button_hover_color="#8e44ad", command=self.on_version_change)
+        self.combo_version.set(cfg.get("game_version", "Unity"))
+        self.combo_version.pack(side="left", padx=5, pady=5)
+
+        self.var_autofocus = ctk.BooleanVar(value=cfg.get("auto_focus_retro", False))
+        self.chk_autofocus = ctk.CTkCheckBox(self.frame_mode, text=self.app.i18n.t("label_auto_focus", "Auto-Focus 🔔"), variable=self.var_autofocus, command=self.toggle_autofocus, width=110)
+        
+        if cfg.get("game_version", "Unity") == "Rétro":
+            self.chk_autofocus.pack(side="left", padx=(15, 5))
+            
+        self.bind_i18n_tooltip(self.chk_autofocus, "tooltip_auto_focus", "Focus automatiquement la page Rétro lors d'une notification")
+
+        self.frame_keys = ctk.CTkFrame(self.root)
+        self.frame_keys.pack(fill="x", padx=15, pady=10)
+        self.lbl_keyboard_shortcuts = ctk.CTkLabel(self.frame_keys, text=self.app.i18n.t("label_keyboard_shortcuts", "Raccourcis Clavier"), font=ctk.CTkFont(weight="bold"))
+        self.lbl_keyboard_shortcuts.grid(row=0, column=0, columnspan=6, pady=5)
+
+        self.create_hotkey_row(self.frame_keys, "hotkey_prev", "prev_key", 1, 0, "tooltip_prev")
+        self.create_hotkey_row(self.frame_keys, "hotkey_next", "next_key", 1, 3, "tooltip_next")
+        self.create_hotkey_row(self.frame_keys, "hotkey_leader", "leader_key", 2, 0, "tooltip_leader")
+        self.create_hotkey_row(self.frame_keys, "hotkey_toggle_ui", "toggle_app_key", 2, 3, "tooltip_toggle_ui")
+        self.create_hotkey_row(self.frame_keys, "hotkey_refresh", "refresh_key", 1, 6, "tooltip_refresh")
+        self.create_hotkey_row(self.frame_keys, "hotkey_quit", "quit_key", 2, 6, "tooltip_quit")
+
+        self.frame_actions = ctk.CTkFrame(self.root)
+        self.frame_actions.pack(fill="x", padx=15, pady=5)
+
+        self.lbl_volume = ctk.CTkLabel(self.frame_actions, text=self.app.i18n.t("label_volume", "🔊 Volume :"))
+        self.lbl_volume.pack(side="left", padx=10)
+        self.slider_volume = ctk.CTkSlider(self.frame_actions, from_=0, to=100, command=self.on_volume_change, width=150)
+        self.slider_volume.set(cfg.get("volume_level", 50))
+        self.slider_volume.pack(side="left", padx=10, pady=10)
+        
+        self.btn_close_all = ctk.CTkButton(self.frame_actions, text=self.app.i18n.t("btn_close_team", "Fermer Team"), fg_color="#c0392b", hover_color="#e74c3c", command=self.close_all_and_refresh, width=120)
+        self.btn_close_all.pack(side="right", padx=10)
+        
+        self.btn_reset = ctk.CTkButton(self.frame_actions, text=self.app.i18n.t("btn_reset_settings", "Reset Settings"), fg_color="#7f8c8d", hover_color="#95a5a6", command=self.reset_all, width=120)
+        self.btn_reset.pack(side="right", padx=10)
+
+        # --- NOUVEAU DESIGN : Barre Comptes Actifs avec Binds Avancés ---
+        pill_frame = ctk.CTkFrame(self.root, fg_color="#3b4252", corner_radius=8)
+        pill_frame.pack(fill="x", padx=15, pady=(10, 0), ipadx=5, ipady=2)
+
+        self.lbl_accounts = ctk.CTkLabel(pill_frame, text=self.app.i18n.t("label_active_accounts", "Comptes actifs"), font=ctk.CTkFont(size=13, weight="normal"), text_color="#ecf0f1")
+        self.lbl_accounts.pack(side="left", padx=10, pady=4)
+
+        btn_manage_binds = ctk.CTkButton(pill_frame, text="⚙️", width=28, height=28, 
+                                        fg_color="#2c3e50", hover_color="#1a252f", corner_radius=6,
+                                        command=self.open_bind_manager)
+        btn_manage_binds.pack(side="right", padx=5, pady=4)
+        self.bind_i18n_tooltip(btn_manage_binds, "tooltip_manage_binds", "Gérer les raccourcis avancés par personnage")
+
+        self.switcher_sections = ctk.CTkFrame(self.root, fg_color="transparent")
+        self.switcher_sections.pack(fill="both", expand=True, padx=15, pady=(5, 10))
+        self.switcher_sections.grid_columnconfigure(0, weight=1, uniform="switcher")
+        self.switcher_sections.grid_columnconfigure(1, weight=1, uniform="switcher")
+        self.switcher_sections.grid_rowconfigure(0, weight=1)
+
+        self.browser_tabs_section = ctk.CTkFrame(self.switcher_sections)
+        self.browser_tabs_section.grid(row=0, column=0, sticky="nsew", padx=(0, 5))
+        self.lbl_browser_tabs = ctk.CTkLabel(
+            self.browser_tabs_section,
+            text=self.app.i18n.t("browser_tabs", "Onglets du navigateur actif"),
+            font=ctk.CTkFont(size=13, weight="bold"),
+            anchor="w",
+        )
+        self.lbl_browser_tabs.pack(fill="x", padx=5, pady=(2, 4))
+        self.browser_tabs_rows = ctk.CTkScrollableFrame(
+            self.browser_tabs_section, fg_color="#252a33",
+        )
+        self.browser_tabs_rows.pack(fill="both", expand=True, padx=5, pady=(0, 5))
+        self.browser_tabs_empty = ctk.CTkLabel(
+            self.browser_tabs_rows,
+            text=self.app.i18n.t("browser_tabs_waiting", "Connexion à Dorganizer et au navigateur…"),
+            anchor="w",
+        )
+        self.browser_tabs_rows.grid_columnconfigure(0, weight=1)
+        self.browser_tabs_empty.grid(row=0, column=0, sticky="ew", padx=8, pady=4)
+
+        self.dofus_section = ctk.CTkFrame(self.switcher_sections)
+        self.dofus_section.grid(row=0, column=1, sticky="nsew", padx=(5, 0))
+        self.lbl_dofus_clients = ctk.CTkLabel(
+            self.dofus_section,
+            text=self.app.i18n.t("dofus_clients", "Clients Dofus"),
+            font=ctk.CTkFont(size=13, weight="bold"),
+            anchor="w",
+        )
+        self.lbl_dofus_clients.pack(fill="x", padx=5, pady=(2, 4))
+        self.dofus_accounts_frame = ctk.CTkScrollableFrame(self.dofus_section, fg_color="transparent")
+        self.dofus_accounts_frame.pack(fill="both", expand=True, padx=5, pady=(0, 5))
+        
+        # --- CORRECTION PIED DE PAGE ---
+        self.frame_footer = ctk.CTkFrame(self.root, fg_color="transparent")
+        self.frame_footer.pack(side="bottom", fill="x", padx=15, pady=(0, 15))
+        
+        self.btn_refresh = ctk.CTkButton(self.frame_footer, text=self.app.i18n.t("btn_refresh", "Rafraîchir"), command=self.original_app_refresh, width=80)
+        self.btn_refresh.pack(side="left")
+
+        self.btn_sort_win = ctk.CTkButton(self.frame_footer, text=self.app.i18n.t("btn_sort_taskbar", "Trier Barre Windows"), fg_color="#8e44ad", hover_color="#9b59b6", command=self.trigger_sort_taskbar, width=120)
+        self.btn_sort_win.pack(side="left", padx=5)
+        
+        self.chk_tooltips = ctk.CTkCheckBox(self.frame_footer, text=self.app.i18n.t("label_tooltips", "Bulles"), variable=self.var_tooltips, command=self.toggle_tooltips_setting, width=60)
+        self.chk_tooltips.pack(side="left", padx=15)
+
+        self.btn_debug_log = ctk.CTkButton(
+            self.frame_footer,
+            text=self.app.i18n.t("btn_open_debug_log", "Journal debug"),
+            command=self.open_debug_log,
+            width=100,
+            fg_color="#46505e",
+        )
+        self.btn_debug_log.pack(side="left", padx=5)
+        
+        self.btn_hide = ctk.CTkButton(self.frame_footer, text=self.app.i18n.t("btn_hide_ui", "Cacher l'UI"), command=self.toggle_visibility, fg_color="transparent", border_width=1, width=70)
+        self.btn_hide.pack(side="right")
+
+        frame_msg = ctk.CTkFrame(self.root, fg_color="transparent", height=20)
+        frame_msg.pack(fill="x", padx=15, pady=(0, 5))
+        self.lbl_feedback = ctk.CTkLabel(frame_msg, text="", font=ctk.CTkFont(size=13, weight="bold"))
+        self.lbl_feedback.pack(expand=True)
+        
+        self.skin_cache = {} 
+
+    def apply_translations(self):
+        none_label = self.app.i18n.t("none", "Aucun")
+        self.root.title(APP_TITLE)
+        self.lbl_app_title.configure(text=APP_TITLE)
+        self.btn_settings.configure(text=self.app.i18n.t("header_settings", "⚙️ Paramètres"))
+        self.update_shortcuts_button()
+        self.btn_tuto.configure(text=self.app.i18n.t("header_tutorial", "🎓 Tuto"))
+        self.btn_off.configure(text=self.app.i18n.t("header_off", "🔴 OFF"))
+        self.lbl_controls.configure(text=self.app.i18n.t("label_controls", "Contrôler :"))
+        self.lbl_versions.configure(text=self.app.i18n.t("label_versions", "Versions :"))
+        self.lbl_keyboard_shortcuts.configure(text=self.app.i18n.t("label_keyboard_shortcuts", "Raccourcis Clavier"))
+        self.lbl_volume.configure(text=self.app.i18n.t("label_volume", "🔊 Volume :"))
+        self.btn_close_all.configure(text=self.app.i18n.t("btn_close_team", "Fermer Team"))
+        self.btn_reset.configure(text=self.app.i18n.t("btn_reset_settings", "Reset Settings"))
+        self.lbl_accounts.configure(text=self.app.i18n.t("label_active_accounts", "Comptes actifs"))
+        self.lbl_browser_tabs.configure(text=self.app.i18n.t("browser_tabs", "Onglets du navigateur actif"))
+        self.lbl_dofus_clients.configure(text=self.app.i18n.t("dofus_clients", "Clients Dofus"))
+        self.btn_refresh.configure(text=self.app.i18n.t("btn_refresh", "Rafraîchir"))
+        self.btn_sort_win.configure(text=self.app.i18n.t("btn_sort_taskbar", "Trier Barre Windows"))
+        self.chk_tooltips.configure(text=self.app.i18n.t("label_tooltips", "Bulles"))
+        self.btn_debug_log.configure(text=self.app.i18n.t("btn_open_debug_log", "Journal debug"))
+        self.btn_hide.configure(text=self.app.i18n.t("btn_hide_ui", "Cacher l'UI"))
+        self.chk_autofocus.configure(text=self.app.i18n.t("label_auto_focus", "Auto-Focus 🔔"))
+        if hasattr(self, 'settings_window') and self.settings_window.winfo_exists():
+            self.settings_window.apply_translations()
+        for config_key, (label_widget, label_key) in self.hotkey_labels.items():
+            label_widget.configure(text=f"{self.app.i18n.t(label_key, label_key)}:")
+        for widget, (tooltip_key, default_text) in self.tooltip_i18n_map.items():
+            self.bind_tooltip(widget, self.app.i18n.t(tooltip_key, default_text))
+        for button in self.hotkey_btns.values():
+            if button.cget("text") in {"Aucun", "None", "Nenhum"}:
+                button.configure(text=none_label)
+
+    def open_settings(self):
+        if not hasattr(self, 'settings_window') or not self.settings_window.winfo_exists():
+            self.settings_window = SettingsWindow(self)
+        else:
+            self.settings_window.deiconify()
+            self.settings_window.lift()
+            self.settings_window.focus_force()
+
+    def launch_tutorial(self):
+        
+        if not self.app.config.data.get("tutorial_done", False):
+            self.app.config.data["tutorial_done"] = True
+            self.app.config.save()
+
+        rep = messagebox.askyesno(self.app.i18n.t("dialog_tutorial_title", "Tutoriel Vidéo"), self.app.i18n.t("dialog_tutorial_text", "Voulez-vous ouvrir la vidéo de présentation sur YouTube dans votre navigateur web ?"))
+        if rep:
+            webbrowser.open("")
+
+    def toggle_from_tray(self, icon, item):
+        """ Demande à l'interface de s'afficher ou de se cacher proprement """
+        self.gui.root.after(0, self.gui.toggle_visibility)
+
+    def show_temporary_message(self, text, color="#2ecc71"):
+        self.lbl_feedback.configure(text=text, text_color=color)
+        if hasattr(self, "feedback_timer"):
+            self.root.after_cancel(self.feedback_timer)
+        self.feedback_timer = self.root.after(2500, lambda: self.lbl_feedback.configure(text=""))
+
+    def change_position(self, name, new_val_str):
+        new_index = int(new_val_str) - 1
+        self.app.logic.set_account_position(name, new_index)
+        self.original_app_refresh()
+
+    def move_row(self, name, direction):
+        self.app.logic.move_account(name, direction)
+        self.original_app_refresh()
+
+    def trigger_sort_taskbar(self):
+        self.app.logic.sort_taskbar()
+        self.show_temporary_message(self.app.i18n.t("msg_sorted", "🚀 Les pages ont été rangées avec succès !"), "#9b59b6")
+
+    def close_and_refresh(self, name):
+        self.app.logic.close_account_window(name)
+        time.sleep(0.5) 
+        self.original_app_refresh()
+        
+    def close_all_and_refresh(self):
+        self.app.logic.close_all_active_accounts()
+        time.sleep(0.5)
+        self.original_app_refresh()
+        self.show_temporary_message(self.app.i18n.t("msg_team_closed", "💥 La team a été fermée !"), "#e74c3c")
+
+    def toggle_tooltips_setting(self):
+        self.app.config.data["show_tooltips"] = self.var_tooltips.get()
+        self.app.config.save()
+        if not self.var_tooltips.get():
+            self.tooltip.withdraw()
+
+    def bind_tooltip(self, widget, text):
+        widget.unbind("<Enter>")
+        widget.unbind("<Leave>")
+        widget.unbind("<Motion>")
+
+        def on_enter(event):
+            if self.is_listening or not self.app.config.data.get("show_tooltips", True): return 
+            self.tooltip_lbl.config(text=text() if callable(text) else text)
+            self.tooltip.deiconify()
+            x, y = win32api.GetCursorPos()
+            self.tooltip.geometry(f"+{x + 15}+{y + 15}")
+        def on_leave(event):
+            if not self.is_listening: self.tooltip.withdraw()
+        def on_motion(event):
+            if self.is_listening or not self.app.config.data.get("show_tooltips", True): return
+            x, y = win32api.GetCursorPos()
+            self.tooltip.geometry(f"+{x + 15}+{y + 15}")
+
+        widget.bind("<Enter>", on_enter)
+        widget.bind("<Leave>", on_leave)
+        widget.bind("<Motion>", on_motion)
+
+    def bind_i18n_tooltip(self, widget, key, default_text):
+        self.tooltip_i18n_map[widget] = (key, default_text)
+        self.bind_tooltip(widget, self.app.i18n.t(key, default_text))
+
+    def toggle_team_ui(self, name, btn):
+        current_team = self.app.config.data.get("accounts_team", {}).get(name, "Team 1")
+        new_team = "Team 2" if current_team == "Team 1" else "Team 1"
+        self.app.logic.change_team(name, new_team)
+        team_color = "#2980b9" if new_team == "Team 1" else "#c0392b"
+        btn.configure(text="T1" if new_team == "Team 1" else "T2", fg_color=team_color)
+
+    def refresh_list(self, accounts):
+        for widget in self.dofus_accounts_frame.winfo_children(): widget.destroy()
+        leader_name = self.app.config.data.get("leader_name", "")
+        
+        is_retro = self.app.config.data.get("game_version", "Unity") == "Rétro"
+        retro_classes = ["Inconnu", "Feca", "Osamodas", "Enutrof", "Sram", "Xelor", "Ecaflip", "Eniripsa", "Iop", "Cra", "Sadida", "Sacrieur", "Pandawa"]
+        
+        for idx, acc in enumerate(accounts):
+            row_frame = ctk.CTkFrame(self.dofus_accounts_frame, fg_color="transparent")
+            row_frame.pack(fill="x", pady=2)
+            
+            img = self.get_class_image(acc.get('classe', 'Inconnu'), is_retro)
+            if img: ctk.CTkLabel(row_frame, image=img, text="").pack(side="left", padx=5)
+            else: ctk.CTkLabel(row_frame, text="👤").pack(side="left", padx=5) 
+            
+            var = tk.BooleanVar(value=acc['active'])
+            
+            chk_width = 110 if is_retro else 160
+            chk = ctk.CTkCheckBox(row_frame, text=acc['name'][:15], variable=var, width=chk_width, command=lambda n=acc['name'], v=var: self.app.logic.toggle_account(n, v.get()))
+            chk.pack(side="left", padx=(5, 0))
+
+            if is_retro:
+                combo_classe = ctk.CTkOptionMenu(
+                    row_frame, 
+                    values=retro_classes, 
+                    width=90, height=24,
+                    fg_color="#34495e", button_color="#2c3e50", button_hover_color="#1a252f",
+                    command=lambda val, n=acc['name']: self.change_retro_class(n, val)
+                )
+                combo_classe.set(acc.get('classe', 'Inconnu'))
+                combo_classe.pack(side="left", padx=5)
+
+            btn_close = ctk.CTkButton(row_frame, text="✖", width=25, fg_color="#c0392b", hover_color="#e74c3c")
+            btn_close.configure(command=lambda n=acc['name']: self.close_and_refresh(n))
+            btn_close.pack(side="right", padx=(2, 5))
+            self.bind_i18n_tooltip(btn_close, "tooltip_close_game", "Fermer instantanément le jeu")
+            
+            is_leader = (acc['name'] == leader_name)
+            leader_txt = "🌟" if is_leader else "☆"
+            leader_color = "#f39c12" if is_leader else "transparent"
+            btn_lead = ctk.CTkButton(row_frame, text=leader_txt, width=35, fg_color=leader_color, border_width=1, command=lambda n=acc['name']: self.set_leader(n))
+            btn_lead.pack(side="right", padx=2)
+            self.bind_i18n_tooltip(btn_lead, "tooltip_set_leader", "Définir comme Chef")
+
+            team_val = acc.get('team', "Team 1")
+            team_color = "#2980b9" if team_val == "Team 1" else "#c0392b"
+            btn_team = ctk.CTkButton(row_frame, text="T1" if team_val == "Team 1" else "T2", width=35, fg_color=team_color)
+            btn_team.configure(command=lambda n=acc['name'], b=btn_team: self.toggle_team_ui(n, b))
+            btn_team.pack(side="right", padx=5)
+            self.bind_i18n_tooltip(btn_team, "tooltip_change_team", "Changer d'équipe (T1/T2)")
+
+            btn_down = ctk.CTkButton(row_frame, text="▼", width=25, fg_color="#34495e", hover_color="#2c3e50")
+            btn_down.configure(command=lambda n=acc['name']: self.move_row(n, 1))
+            btn_down.pack(side="right", padx=(2, 10))
+            self.bind_i18n_tooltip(btn_down, "tooltip_move_down", "Descendre dans l'initiative")
+            
+            btn_up = ctk.CTkButton(row_frame, text="▲", width=25, fg_color="#34495e", hover_color="#2c3e50")
+            btn_up.configure(command=lambda n=acc['name']: self.move_row(n, -1))
+            btn_up.pack(side="right", padx=2)
+            self.bind_i18n_tooltip(btn_up, "tooltip_move_up", "Monter dans l'initiative")
+
+            pos_values = [str(i+1) for i in range(len(accounts))]
+            current_pos = str(idx + 1)
+            combo_pos = ctk.CTkOptionMenu(row_frame, values=pos_values, width=50, height=24, fg_color="#34495e", button_color="#2c3e50", button_hover_color="#1a252f")
+            combo_pos.set(current_pos)
+            combo_pos.configure(command=lambda val, n=acc['name']: self.change_position(n, val))
+            combo_pos.pack(side="right", padx=(2, 5))
+            self.bind_i18n_tooltip(combo_pos, "tooltip_exact_position", "Choisir la position exacte")
+
+    def update_browser_tabs(self, tabs, available=True):
+        self.app.set_browser_tabs(tabs)
+        if not self.browser_tab_capture_context:
+            self.render_browser_tabs(available)
+
+    def render_browser_tabs(self, available=True):
+        settings = self.app.config.data.get("browser_tab_settings", {})
+        tabs_by_key = {self.app.browser_tab_key(tab): tab for tab in self.app.browser_tabs} if available else {}
+        rows = self.browser_rows_by_key
+        for key in rows.keys() - tabs_by_key.keys():
+            rows.pop(key)["frame"].destroy()
+
+        if not tabs_by_key:
+            text = (
+                self.app.i18n.t("browser_tabs_none", "Aucun onglet trouvé dans le dernier navigateur utilisé.")
+                if available else
+                self.app.i18n.t(
+                    "browser_tabs_unavailable",
+                    "Ouvrez Dorganizer et activez son extension navigateur pour afficher les onglets.",
+                )
+            )
+            if self.browser_tabs_empty.cget("text") != text:
+                self.browser_tabs_empty.configure(text=text, wraplength=520)
+            if not self.browser_tabs_empty.winfo_manager():
+                self.browser_tabs_empty.grid()
+            return
+        if self.browser_tabs_empty.winfo_manager():
+            self.browser_tabs_empty.grid_remove()
+
+        keys = sorted(tabs_by_key, key=lambda key: int(settings.get(key, {}).get("order", 0)))
+        for index, key in enumerate(keys):
+            tab = tabs_by_key[key]
+            row = rows.get(key)
+            if row is None:
+                row = self.create_browser_tab_row(key)
+                rows[key] = row
+            row["tab"] = tab
+            frame = row["frame"]
+            if row["position"] != index:
+                frame.grid(row=index, column=0, sticky="ew", padx=3, pady=2)
+                row["position"] = index
+
+            full_title = (tab.get("title") or tab.get("url") or "Browser tab").strip()
+            title = full_title if len(full_title) <= 48 else full_title[:45] + "…"
+            title = f"{tab.get('browser', 'Browser')} · {title}"
+            row["full_title"] = full_title
+            if row["title"].cget("text") != title:
+                row["title"].configure(text=title)
+
+            row_settings = settings.get(key, {})
+            selected = bool(row_settings.get("selected", False))
+            if row["selected"].get() != selected:
+                row["selected"].set(selected)
+            shortcut = row_settings.get("shortcut", "")
+            label = self.format_shortcut_label(shortcut) if shortcut else self.app.i18n.t("none", "Aucun")
+            if row["shortcut"].cget("text") != label:
+                row["shortcut"].configure(text=label)
+            border_width = int(bool(tab.get("active") and tab.get("window_focused")))
+            if frame.cget("border_width") != border_width:
+                frame.configure(border_width=border_width)
+
+    def create_browser_tab_row(self, key):
+        frame = ctk.CTkFrame(self.browser_tabs_rows, fg_color="transparent", border_color="#49c9b2")
+        frame.grid_columnconfigure(1, weight=1, minsize=70)
+        selected = tk.BooleanVar(value=False)
+        row = {"frame": frame, "position": None, "selected": selected}
+        selection = ctk.CTkCheckBox(
+            frame, text="", variable=selected, width=24,
+            command=lambda: self.set_browser_tab_selected(key, selected.get(), row["tab"]),
+        )
+        selection.grid(row=0, column=0, padx=(5, 2), pady=5, sticky="w")
+        self.bind_tooltip(selection, lambda: row["tab"].get("url", ""))
+
+        title_cell = tk.Frame(frame, width=70, height=26, bg="#252a33")
+        title_cell.grid(row=0, column=1, padx=(2, 4), pady=5, sticky="nsew")
+        title = ctk.CTkLabel(title_cell, text="", anchor="w", width=1)
+        title.place(relwidth=1, relheight=1)
+        self.bind_tooltip(title, lambda: row["full_title"])
+        row["title"] = title
+
+        shortcut = ctk.CTkButton(
+            frame, text="", width=88, corner_radius=6, height=26, fg_color="#3a7ebf",
+            command=lambda: self.catch_browser_tab_shortcut(key, row["shortcut"], row["tab"]),
+        )
+        shortcut.grid(row=0, column=2, padx=(2, 0), pady=2, sticky="e")
+        row["shortcut"] = shortcut
+
+        clear = ctk.CTkButton(
+            frame, text="×", width=22, height=26, fg_color="#823b40", hover_color="#a94a50",
+            command=lambda: self.clear_browser_tab_shortcut(key, row["tab"]),
+        )
+        clear.grid(row=0, column=3, padx=(2, 0), pady=2, sticky="e")
+
+        focus = ctk.CTkButton(
+            frame, text="↗", width=32, height=26, fg_color="#237a52", hover_color="#2d9466",
+            command=lambda: self.app.focus_browser_tab(row["tab"]),
+        )
+        focus.grid(row=0, column=4, padx=(2, 4), pady=2, sticky="e")
+        self.bind_tooltip(focus, lambda: self.app.i18n.t("browser_tab_focus", "Activer cet onglet"))
+        return row
+
+    def set_browser_tab_selected(self, tab_key, selected, tab=None):
+        selected = bool(selected)
+        resolved_key = self.app.resolve_browser_tab_key(tab) if tab else tab_key
+        debug_record("ui_tab_checkbox_changed", key=tab_key, resolved_key=resolved_key,
+                     selected=selected)
+        if not resolved_key or not self.app.update_browser_tab_setting(resolved_key, selected=selected):
+            debug_record("ui_tab_checkbox_target_missing", key=tab_key)
+
+    def open_debug_log(self):
+        path = self.app.debug_log_path
+        debug_record("debug_log_open_requested", path=path)
+        try:
+            os.startfile(path)
+        except Exception as error:
+            debug_record("debug_log_open_failed", path=path, error=repr(error))
+            self.show_temporary_message(f"Cannot open debug log: {path}", "#c0392b")
+
+    def catch_browser_tab_shortcut(self, tab_key, button, tab=None):
+        if self.is_listening:
+            return
+        if tab is not None:
+            self.browser_tab_capture_context[tab_key] = dict(tab)
+        self.catch_key(f"browser_tab_shortcut:{tab_key}", button)
+
+    def clear_browser_tab_shortcut(self, tab_key, tab=None):
+        resolved_key = self.app.resolve_browser_tab_key(tab) if tab else tab_key
+        if resolved_key and self.app.set_browser_tab_shortcut(resolved_key, ""):
+            self.render_browser_tabs()
+        else:
+            debug_record("ui_tab_shortcut_clear_missing", key=tab_key,
+                         resolved_key=resolved_key)
+
+    def toggle_autofocus(self):
+        self.app.config.data["auto_focus_retro"] = self.var_autofocus.get()
+        self.app.config.save()
+        
+    def on_volume_change(self, value): self.app.update_volume(int(value))
+    
+    def create_hotkey_row(self, parent, label_key, config_key, row, col_offset, tooltip_key=""):
+        lbl = ctk.CTkLabel(parent, text=f"{self.app.i18n.t(label_key, label_key)}:")
+        lbl.grid(row=row, column=col_offset, padx=5, sticky="w")
+        if tooltip_key:
+            self.bind_i18n_tooltip(lbl, tooltip_key, tooltip_key)
+        self.hotkey_labels[config_key] = (lbl, label_key)
+        
+        current_val = self.app.config.data.get(config_key, "")
+        btn = ctk.CTkButton(parent, text=current_val if current_val else self.app.i18n.t("none", "Aucun"), width=80, command=lambda: self.catch_key(config_key, btn, allow_mouse=True))
+        btn.grid(row=row, column=col_offset+1, padx=2, pady=2)
+        
+        self.hotkey_btns[config_key] = btn 
+        
+        btn_x = ctk.CTkButton(parent, text="✖", width=25, fg_color="#c0392b", hover_color="#e74c3c", command=lambda: self.clear_key(config_key, btn))
+        btn_x.grid(row=row, column=col_offset+2, padx=(0, 10))
+        self.bind_i18n_tooltip(btn_x, "tooltip_clear_shortcut", "Effacer le raccourci")
+
+    def catch_key(self, config_key, btn, allow_mouse=False):
+        if self.is_listening: return
+        self.is_listening = True
+        mods_now = []
+        if win32api.GetAsyncKeyState(win32con.VK_CONTROL) < 0: mods_now.append("ctrl")
+        if win32api.GetAsyncKeyState(win32con.VK_MENU) < 0: mods_now.append("alt")
+        if win32api.GetAsyncKeyState(win32con.VK_SHIFT) < 0: mods_now.append("shift")
+        debug_record("shortcut_capture_started", config_key=config_key,
+                     allow_mouse=allow_mouse, modifiers_held=mods_now)
+        btn.configure(text="...", fg_color="#f39c12")
+        threading.Thread(target=self._listen_hotkey_thread, args=(config_key, btn, allow_mouse, mods_now), daemon=True).start()
+
+    def _listen_hotkey_thread(self, config_key, btn, allow_mouse, mods_before_click=None):
+        mods_before_click = mods_before_click or []
+        held_mods = set(mods_before_click)
+        captured_key = None
+        captured_mods = []
+        hook = None
+        deadline = time.monotonic() + 15
+        done_event = threading.Event()
+        modifier_names = {
+            "ctrl": "ctrl", "left ctrl": "ctrl", "right ctrl": "ctrl",
+            "alt": "alt", "left alt": "alt", "right alt": "alt", "menu": "alt",
+            "shift": "shift", "left shift": "shift", "right shift": "shift", "maj": "shift",
+        }
+        ignored_keys = {"windows", "cmd", "left windows", "right windows"}
+
+        while (win32api.GetAsyncKeyState(win32con.VK_LBUTTON) < 0
+               or win32api.GetAsyncKeyState(win32con.VK_RBUTTON) < 0
+               or win32api.GetAsyncKeyState(win32con.VK_MBUTTON) < 0):
+            time.sleep(0.01)
+        time.sleep(0.1)
+
+        def on_key(event):
+            nonlocal captured_key, captured_mods
+            name = str(event.name).casefold()
+            if name == "alt gr":
+                if event.event_type == keyboard.KEY_DOWN:
+                    held_mods.update(("ctrl", "alt"))
+                elif event.event_type == keyboard.KEY_UP:
+                    held_mods.difference_update(("ctrl", "alt"))
+                debug_record("shortcut_capture_modifier", config_key=config_key,
+                             modifier="alt gr", down=event.event_type == keyboard.KEY_DOWN)
+                return
+            if name in modifier_names:
+                modifier = modifier_names[name]
+                if event.event_type == keyboard.KEY_DOWN:
+                    held_mods.add(modifier)
+                elif event.event_type == keyboard.KEY_UP:
+                    held_mods.discard(modifier)
+                debug_record("shortcut_capture_modifier", config_key=config_key,
+                             modifier=modifier, down=event.event_type == keyboard.KEY_DOWN)
+                return
+            if event.event_type != keyboard.KEY_DOWN or name in ignored_keys:
+                return
+            mapped_key = self.app.keymaps.scan_to_key_name(event.scan_code)
+            captured_key = mapped_key or name
+            captured_mods = [key for key in ("ctrl", "alt", "shift") if key in held_mods]
+            debug_record("shortcut_capture_key_seen", config_key=config_key,
+                         event_name=event.name, scan_code=event.scan_code,
+                         mapped_key=mapped_key, captured_modifiers=captured_mods,
+                         allow_mouse=allow_mouse)
+            done_event.set()
+
+        try:
+            hook = keyboard.hook(on_key, suppress=True)
+            debug_record("shortcut_capture_hook_ready", config_key=config_key)
+            while not done_event.is_set() and time.monotonic() < deadline:
+                if allow_mouse:
+                    mouse_keys = (
+                        (win32con.VK_LBUTTON, "left_click"),
+                        (win32con.VK_RBUTTON, "right_click"),
+                        (win32con.VK_MBUTTON, "middle_click"),
+                        (0x05, "mouse4"), (0x06, "mouse5"),
+                    )
+                    captured_key = next((key for vk, key in mouse_keys
+                                         if win32api.GetAsyncKeyState(vk) < 0), None)
+                    if captured_key:
+                        captured_mods = [key for key in ("ctrl", "alt", "shift") if key in held_mods]
+                        break
+                done_event.wait(0.01)
+            if not captured_key:
+                debug_record("shortcut_capture_timeout", config_key=config_key)
+                self.root.after(0, self.cancel_hotkey_capture, config_key, btn,
+                                "No key was captured. Click the shortcut button and try again.")
+                return
+        except Exception as error:
+            debug_record("shortcut_capture_exception", config_key=config_key, error=repr(error))
+            self.root.after(0, self.cancel_hotkey_capture, config_key, btn,
+                            f"Shortcut capture failed: {error}")
+            return
+        finally:
+            if hook is not None:
+                try:
+                    keyboard.unhook(hook)
+                except Exception as error:
+                    debug_record("shortcut_capture_unhook_failed", config_key=config_key,
+                                 error=repr(error))
+
+        if captured_key == "esc" and config_key.startswith("browser_tab_shortcut:") and not captured_mods:
+            self.root.after(0, self.cancel_hotkey_capture, config_key, btn, "")
+            return
+        if captured_key == "esc":
+            final_key = self.app.config.data.get(config_key, "")
+        else:
+            final_key = "+".join(captured_mods + [captured_key])
+        debug_record("shortcut_capture_completed", config_key=config_key,
+                     captured_key=captured_key, final_key=final_key)
+
+        time.sleep(0.3)
+        self.root.after(0, self.apply_single_hotkey, config_key, final_key, btn)
+
+    def cancel_hotkey_capture(self, config_key, btn, message):
+        debug_record("shortcut_capture_cancelled", config_key=config_key, message=message)
+        if config_key.startswith("browser_tab_shortcut:"):
+            key = config_key.split(":", 1)[1]
+            tab = self.browser_tab_capture_context.pop(key, None)
+            if tab:
+                key = self.app.resolve_browser_tab_key(tab) or key
+            value = self.app.config.data.get("browser_tab_settings", {}).get(key, {}).get("shortcut", "")
+        else:
+            value = self.app.config.data.get(config_key, "")
+        try:
+            btn.configure(text=self.format_shortcut_label(value) if value else self.app.i18n.t("none", "Aucun"),
+                          fg_color=["#3a7ebf", "#1f538d"])
+        except Exception:
+            pass
+        self.is_listening = False
+        if message:
+            self.show_temporary_message(message, "#c0392b")
+
+    def release_modifiers(self):
+        try:
+            win32api.keybd_event(win32con.VK_MENU, 0, win32con.KEYEVENTF_KEYUP, 0)
+            win32api.keybd_event(win32con.VK_CONTROL, 0, win32con.KEYEVENTF_KEYUP, 0)
+            win32api.keybd_event(win32con.VK_SHIFT, 0, win32con.KEYEVENTF_KEYUP, 0)
+        except: pass
+
+    def apply_single_hotkey(self, config_key, new_value, btn):
+        debug_record("shortcut_capture_apply", config_key=config_key, shortcut=new_value)
+        self.release_modifiers() 
+
+        if config_key.startswith("browser_tab_shortcut:"):
+            original_tab_key = config_key.split(":", 1)[1]
+            tab = self.browser_tab_capture_context.pop(original_tab_key, None)
+            tab_key = self.app.resolve_browser_tab_key(tab) if tab else original_tab_key
+            debug_record("shortcut_capture_target_resolved", old_key=original_tab_key,
+                         resolved_key=tab_key)
+            try:
+                saved = bool(tab_key and self.app.set_browser_tab_shortcut(tab_key, new_value))
+            finally:
+                self.is_listening = False
+                value = self.app.config.data.get("browser_tab_settings", {}).get(tab_key or original_tab_key, {}).get("shortcut", "")
+                btn.configure(text=self.format_shortcut_label(value) if value else self.app.i18n.t("none", "Aucun"),
+                              fg_color="#3a7ebf")
+            if not saved:
+                debug_record("shortcut_capture_apply_rejected", tab_key=tab_key, shortcut=new_value)
+                if not tab_key:
+                    self.show_temporary_message(
+                        self.app.i18n.t("browser_tab_not_available", "Onglet navigateur indisponible."), "#c0392b")
+                return
+            debug_record("shortcut_capture_apply_saved", tab_key=tab_key, shortcut=new_value)
+            if new_value:
+                self.show_temporary_message(
+                    self.app.i18n.t("browser_tab_shortcut_saved", "Raccourci {key} enregistré pour cet onglet.").format(
+                        key=self.format_shortcut_label(new_value)
+                    ),
+                    "#237a52",
+                )
+            return
+
+        if new_value and conflicts_with_archiscanner(new_value):
+            self.show_temporary_message(
+                self.app.i18n.t("shortcut_conflict_archiscanner",
+                                "Ce raccourci est déjà utilisé par Dorganizer."),
+                "#c0392b"
+            )
+            old_value = self.app.config.data.get(config_key, "")
+            btn.configure(text=self.format_shortcut_label(old_value) if old_value else self.app.i18n.t("none", "Aucun"),
+                          fg_color=["#3a7ebf", "#1f538d"])
+            self.is_listening = False
+            return
+        
+        if new_value: 
+            for k in list(self.app.config.data.keys()):
+                if (k.endswith("_key") or k.endswith("_hotkey")) and k != config_key:
+                    if self.app.config.data[k] == new_value:
+                        self.app.config.data[k] = ""
+                        if k in self.hotkey_btns:
+                            self.hotkey_btns[k].configure(text=self.app.i18n.t("none", "Aucun"), fg_color=["#3a7ebf", "#1f538d"])
+
+        self.app.config.data[config_key] = new_value
+        self.app.config.save()
+        
+        btn.configure(text=self.format_shortcut_label(new_value) if new_value else self.app.i18n.t("none", "Aucun"),
+                      fg_color=["#3a7ebf", "#1f538d"])
+        self.app.setup_hotkeys()
+        self.is_listening = False
+
+    def clear_key(self, config_key, btn):
+        if self.is_listening: return
+        self.apply_single_hotkey(config_key, "", btn)
+
+    @staticmethod
+    def format_shortcut_label(shortcut):
+        labels = {"ctrl": "Ctrl", "alt": "Alt", "shift": "Shift"}
+        return "+".join(
+            labels.get(part.casefold(), part.upper() if len(part) == 1 else part.title())
+            for part in str(shortcut).split("+") if part
+        )
+
+    def on_version_change(self, choice):
+        self.app.config.data["game_version"] = choice
+        self.app.config.save()
+        if choice == "Rétro":
+            self.chk_autofocus.pack(side="left", padx=(15, 5))
+        else:
+            self.chk_autofocus.pack_forget() 
+        self.original_app_refresh()
+        self.show_temporary_message(self.app.i18n.t("msg_mode_enabled", "🔄 Mode {choice} activé !").format(choice=choice), "#3498db")
+
+    def on_mode_change(self, choice):
+        self.app.logic.set_mode(choice)
+        self.app.current_idx = 0
+
+    def get_class_image(self, class_name, is_retro=False):
+        filename = f"{class_name}_retro" if is_retro and class_name != "Inconnu" else class_name
+        if filename in self.skin_cache: return self.skin_cache[filename]
+        path = f"skin/{filename}.png"
+        if not os.path.exists(path): return None
+        img = ctk.CTkImage(light_image=Image.open(path), dark_image=Image.open(path), size=(24, 24))
+        self.skin_cache[filename] = img
+        return img
+
+    def change_retro_class(self, name, new_class):
+        self.app.config.data["classes"][name] = new_class
+        self.app.config.save()
+        self.original_app_refresh()
+
+    def set_leader(self, name):
+        self.app.logic.set_leader(name)
+        self.original_app_refresh()
+
+    def reset_all(self):
+        reponse = messagebox.askyesno(self.app.i18n.t("dialog_confirm_title", "Confirmation"),self.app.i18n.t("dialog_reset_text", "Êtes-vous sûr de vouloir tout réinitialiser ?\n\nToutes vos touches seront perdues."))  
+        if reponse:
+            self.app.config.reset_settings()
+            self.app.shortcuts_enabled = True
+            self.app.setup_hotkeys()
+            self.update_shortcuts_button()
+            self.original_app_refresh()
+
+    def hide_to_tray(self):
+        self.tooltip.withdraw()
+        if self.root.state() != "withdrawn":
+            self.root.withdraw()
+
+    def toggle_visibility(self):
+        if self.root.state() in ("withdrawn", "iconic"):
+            self.root.deiconify()
+            self.root.lift()
+            self.root.focus_force()
+        else:
+            self.hide_to_tray()
+
+    def run(self): self.root.mainloop()
+
+    def open_bind_manager(self):
+        CharManagerWindow(self)
+
+    def update_shortcuts_button(self):
+        if not hasattr(self, "btn_shortcuts"):
+            return
+        if self.app.shortcuts_enabled:
+            self.btn_shortcuts.configure(
+                text=self.app.i18n.t("shortcuts_on", "Raccourcis : ON"),
+                fg_color="#237a52", hover_color="#2d9466"
+            )
+        else:
+            self.btn_shortcuts.configure(
+                text=self.app.i18n.t("shortcuts_off", "Raccourcis : OFF"),
+                fg_color="#9b3c3c", hover_color="#b34d4d"
+            )
+
+
+class CharManagerWindow(ctk.CTkToplevel):
+    def __init__(self, parent_gui):
+        super().__init__(parent_gui.root)
+        self.parent = parent_gui
+        self.app = parent_gui.app
+        self.title(self.app.i18n.t("char_manager_title", "⚙️ Gestionnaire de Binds Avancé Dorganizer Switcher"))
+        self.geometry("620x680")
+        self.attributes("-topmost", True)
+        self.grab_set() 
+        
+        self.update_idletasks()
+        x = parent_gui.root.winfo_x() + (parent_gui.root.winfo_width() // 2) - (620 // 2)
+        y = parent_gui.root.winfo_y() + (parent_gui.root.winfo_height() // 2) - (680 // 2)
+        self.geometry(f"+{x}+{y}")
+
+        sub_font = ctk.CTkFont(size=14, slant="italic")
+        
+        frame_header = ctk.CTkFrame(self)
+        frame_header.pack(fill="x", padx=15, pady=15)
+        
+        frame_mode = ctk.CTkFrame(frame_header, fg_color="transparent")
+        frame_mode.pack(fill="x", pady=5)
+        ctk.CTkLabel(frame_mode, text=self.app.i18n.t("char_manager_mode", "Mode :"), font=ctk.CTkFont(weight="bold")).pack(side="left", padx=15)
+        self.var_mode = ctk.StringVar(value=self.app.config.data.get("advanced_bind_mode", "cycle"))
+        seg_mode = ctk.CTkSegmentedButton(frame_mode, values=["cycle", "bind"], variable=self.var_mode, command=self.on_mode_change)
+        seg_mode.pack(side="left", padx=5)
+
+        frame_prefix = ctk.CTkFrame(frame_header, fg_color="transparent")
+        frame_prefix.pack(fill="x", pady=5)
+        ctk.CTkLabel(frame_prefix, text=self.app.i18n.t("char_manager_prefix", "Préfixe Global :"), font=ctk.CTkFont(weight="bold")).pack(side="left", padx=15)
+        modifier_value = self.app.config.data.get("advanced_bind_modifier", "ctrl")
+        if modifier_value in ("aucun", "nenhum"):
+            modifier_value = "none"
+        self.var_mod = ctk.StringVar(value=modifier_value)
+        seg_mod = ctk.CTkSegmentedButton(frame_prefix, values=["none", "ctrl", "alt", "shift"], variable=self.var_mod)
+        seg_mod.pack(side="left", padx=5)
+        
+        self.frame_desc = ctk.CTkFrame(self, fg_color="transparent")
+        self.frame_desc.pack(fill="x", padx=20)
+        self.lbl_desc = ctk.CTkLabel(self.frame_desc, text="", font=sub_font, justify="center")
+        self.lbl_desc.pack()
+        
+        self.scroll_list = ctk.CTkScrollableFrame(self, fg_color="transparent")
+        self.scroll_list.pack(fill="both", expand=True, padx=10, pady=10)
+        
+        self.entry_dict = {} 
+        self.buttons_dict = {} 
+
+        btn_save = ctk.CTkButton(self, text=self.app.i18n.t("char_manager_save", "💾 Enregistrer les raccourcis"), fg_color="#27ae60", hover_color="#2ecc71", command=self.save_all)
+        btn_save.pack(pady=20)
+
+        self.update_content()
+
+    def on_mode_change(self, value):
+        self.app.config.data["advanced_bind_mode"] = value
+        self.app.config.save()
+        self.update_content()
+        self.app.setup_hotkeys()
+
+    def get_base_key(self, bind_str):
+        if not bind_str: return ""
+        return bind_str.split('+')[-1]
+
+    def catch_key(self, dict_key, btn):
+        if self.parent.is_listening: return
+        self.parent.is_listening = True
+        btn.configure(text="...", fg_color="#f39c12")
+        threading.Thread(target=self._listen_thread, args=(dict_key, btn), daemon=True).start()
+
+    def _listen_thread(self, dict_key, btn):
+        captured = ""
+        def on_key(e):
+            nonlocal captured
+            if e.event_type == keyboard.KEY_DOWN:
+                if e.name not in ['alt', 'ctrl', 'shift', 'maj', 'right alt', 'right ctrl', 'left alt', 'left ctrl', 'left shift', 'right shift', 'alt gr', 'menu', 'windows', 'cmd', 'left windows', 'right windows']:
+                    captured = e.name
+
+        hook = keyboard.hook(on_key, suppress=True)
+        
+        while not captured:
+            if win32api.GetAsyncKeyState(0x05) < 0: captured = "mouse4"
+            elif win32api.GetAsyncKeyState(0x06) < 0: captured = "mouse5"
+            elif win32api.GetAsyncKeyState(0x04) < 0: captured = "middle_click"
+            time.sleep(0.01)
+            
+        keyboard.unhook(hook)
+        time.sleep(0.3) 
+        self.app.gui.root.after(0, self.apply_key, dict_key, captured, btn)
+
+    def apply_key(self, dict_key, key_name, btn):
+        self.parent.release_modifiers()
+        if key_name == "esc": key_name = "" 
+        
+        self.entry_dict[dict_key] = key_name
+        btn.configure(text=key_name.upper() if key_name else self.app.i18n.t("none", "Aucun"), fg_color=["#3a7ebf", "#1f538d"])
+        self.parent.is_listening = False
+
+    def update_content(self):
+        for widget in self.scroll_list.winfo_children(): widget.destroy()
+        self.entry_dict = {}
+        self.buttons_dict = {}
+        
+        mode = self.var_mode.get()
+        active_list = self.app.logic.get_cycle_list()
+        switch_cycle = self.app.get_switch_cycle()
+        cfg = self.app.config.data
+
+        if mode == "cycle":
+            self.lbl_desc.configure(text=self.app.i18n.t("char_manager_desc_cycle", "Target immuable par place. (ex: Ligne 1 focus le 1er de l'initiative)"))
+            row_binds = cfg.get("cycle_row_binds", [])
+            
+            for i in range(8):
+                frame_row = ctk.CTkFrame(self.scroll_list)
+                frame_row.pack(fill="x", pady=2, padx=5)
+                
+                if i < len(switch_cycle):
+                    cycle_item = switch_cycle[i]
+                    if cycle_item["kind"] == "dofus":
+                        current_pseudo = cycle_item["target"]["name"]
+                    else:
+                        tab = cycle_item["target"]
+                        current_pseudo = f"{tab.get('browser', 'Browser')} · {tab.get('title', tab.get('url', 'Tab'))}"
+                else:
+                    current_pseudo = "---"
+                row_label = self.app.i18n.t("char_manager_position", "Place n°{index}").format(index=i+1)
+                ctk.CTkLabel(frame_row, text=row_label, font=ctk.CTkFont(weight="bold")).pack(side="left", padx=15, pady=10)
+                ctk.CTkLabel(frame_row, text=f"({current_pseudo})", font=ctk.CTkFont(slant="italic")).pack(side="left", padx=5)
+                
+                try: full_bind = row_binds[i]
+                except: full_bind = ""
+                base_key = self.get_base_key(full_bind)
+                self.entry_dict[i] = base_key
+                
+                btn = ctk.CTkButton(frame_row, text=base_key.upper() if base_key else self.app.i18n.t("none", "Aucun"), width=80)
+                btn.configure(command=lambda k=i, b=btn: self.catch_key(k, b))
+                btn.pack(side="right", padx=15, pady=10)
+                
+                btn_clear = ctk.CTkButton(frame_row, text="✖", width=25, fg_color="#c0392b", hover_color="#e74c3c", command=lambda k=i, b=btn: self.apply_key(k, "esc", b))
+                btn_clear.pack(side="right", padx=5)
+
+        elif mode == "bind":
+            self.lbl_desc.configure(text=self.app.i18n.t("char_manager_desc_bind", "Target fixe par pseudo (Même s'ils changent d'ordre)"))
+            char_binds = cfg.get("persistent_character_binds", {})
+            
+            if not active_list:
+                ctk.CTkLabel(self.scroll_list, text=self.app.i18n.t("char_manager_no_character", "Aucun personnage connecté détecté."), text_color="#e74c3c").pack(pady=50)
+                return
+
+            is_retro = self.app.config.data.get("game_version", "Unity") == "Rétro"
+            for acc in active_list:
+                pseudo = acc['name']
+                frame_row = ctk.CTkFrame(self.scroll_list)
+                frame_row.pack(fill="x", pady=2, padx=5)
+                
+                img = self.parent.get_class_image(acc.get('classe', 'Inconnu'), is_retro)
+                if img: ctk.CTkLabel(frame_row, text="", image=img).pack(side="left", padx=10, pady=5)
+                
+                ctk.CTkLabel(frame_row, text=pseudo, font=ctk.CTkFont(size=16, weight="bold")).pack(side="left", padx=5)
+                
+                full_bind = char_binds.get(pseudo, "")
+                base_key = self.get_base_key(full_bind)
+                self.entry_dict[pseudo] = base_key
+                
+                btn = ctk.CTkButton(frame_row, text=base_key.upper() if base_key else self.app.i18n.t("none", "Aucun"), width=80)
+                btn.configure(command=lambda k=pseudo, b=btn: self.catch_key(k, b))
+                btn.pack(side="right", padx=15, pady=10)
+                
+                btn_clear = ctk.CTkButton(frame_row, text="✖", width=25, fg_color="#c0392b", hover_color="#e74c3c", command=lambda k=pseudo, b=btn: self.apply_key(k, "esc", b))
+                btn_clear.pack(side="right", padx=5)
+
+    def save_all(self):
+        mode = self.var_mode.get()
+        mod_prefix = self.var_mod.get()
+        prefix_str = f"{mod_prefix}+" if mod_prefix != "none" else ""
+        
+        cfg = self.app.config.data
+        cfg["advanced_bind_modifier"] = mod_prefix 
+        
+        if mode == "cycle":
+            new_binds = []
+            for i in range(8):
+                base = self.entry_dict.get(i, "").lower().strip()
+                value = prefix_str + base if base else ""
+                if value and conflicts_with_archiscanner(value):
+                    self.parent.show_temporary_message(
+                        self.app.i18n.t("shortcut_conflict_archiscanner",
+                                        "Ce raccourci est déjà utilisé par Dorganizer."),
+                        "#c0392b"
+                    )
+                    return
+                new_binds.append(value)
+            cfg["cycle_row_binds"] = new_binds
+
+        elif mode == "bind":
+            for pseudo, base in self.entry_dict.items():
+                base = base.lower().strip()
+                value = prefix_str + base if base else ""
+                if value and conflicts_with_archiscanner(value):
+                    self.parent.show_temporary_message(
+                        self.app.i18n.t("shortcut_conflict_archiscanner",
+                                        "Ce raccourci est déjà utilisé par Dorganizer."),
+                        "#c0392b"
+                    )
+                    return
+                cfg["persistent_character_binds"][pseudo] = value
+            
+        self.app.config.save()
+        self.parent.show_temporary_message(self.app.i18n.t("msg_binds_saved", "✅ Raccourcis enregistrés avec succès !"), "#2ecc71")
+        self.app.setup_hotkeys() 
+        self.destroy()

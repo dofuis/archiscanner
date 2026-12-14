@@ -54,15 +54,19 @@ def read_cursor_tooltip():
     executable, tessdata = tesseract_paths()
     if not executable.exists() or not (tessdata / "fra.traineddata").exists():
         raise FileNotFoundError("Fast Farm OCR files are missing. Rebuild the app with the Windows build script.")
+    # OCR only needs contrast, not RGB color. A grayscale PNG is smaller to
+    # encode and decode while preserving the full cursor-centered scan area.
     png = io.BytesIO()
-    image.save(png, format="PNG")
+    image.convert("L").save(png, format="PNG", optimize=False)
     environment = os.environ.copy()
     environment["TESSDATA_PREFIX"] = str(tessdata)
+    environment["OMP_THREAD_LIMIT"] = "1"
     process = subprocess.run(
         [str(executable), "stdin", "stdout", "--tessdata-dir", str(tessdata),
-         "-l", "fra", "--oem", "1", "--psm", "6"],
+         "-l", "fra", "--oem", "1", "--psm", "11"],
         input=png.getvalue(), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-        timeout=6, check=False, env=environment,
+        timeout=10, check=False, env=environment,
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
     )
     if process.returncode:
         detail = process.stderr.decode("utf-8", errors="replace").strip()

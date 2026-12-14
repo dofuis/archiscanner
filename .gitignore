@@ -3,7 +3,11 @@ __pycache__/
 .venv/
 data/state.*
 data/portraits/
+browser-extension/pairing-code.json
+browser-extension/pairing-code.json.tmp
 
 build/
 dist/
-ArchiScanner.spec
+build-*/
+dist-*/
+Dorganizer.spec

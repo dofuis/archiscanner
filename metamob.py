@@ -73,6 +73,8 @@ class MetaMob:
             monster, row = matches[0]
             current = row["quantity"]
             final = current + quantity if mode == "add" else quantity
+            if final < 0:
+                raise ValueError(f"{label}: {final} < 0 (MetaMob)")
             if final > 99:
                 raise ValueError(f"{label}: {final} > 99 (MetaMob)")
             changes.append({"monster_id": monster["id"], "name": label,

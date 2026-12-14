@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dorganizer Page Switcher</title>
+<link rel="icon" href="dorganizer.png">
+<style>
+  body { max-width: 620px; margin: 40px auto; padding: 0 20px; color: #f2f2e9; background: #202126; font: 16px "Segoe UI", sans-serif; }
+  h1 { display: flex; align-items: center; gap: 10px; color: #f0cb72; font-size: 24px; }
+  p { line-height: 1.5; color: #c9cbd2; }
+  input, button { box-sizing: border-box; border: 1px solid #505361; border-radius: 7px; padding: 11px; font: inherit; }
+  input { width: 100%; margin: 12px 0; color: #f2f2e9; background: #2c2e37; }
+  button { color: #18201e; background: #49c9b2; font-weight: 700; cursor: pointer; }
+  button:disabled, input:disabled { opacity: .55; cursor: not-allowed; }
+  #status { min-height: 24px; }
+</style>
+<body>
+<h1><img src="dorganizer.png" width="36" height="36" alt="">Dorganizer Page Switcher</h1>
+<p>The extension connects to Dorganizer automatically when both use this folder. Keep Dorganizer open to use page shortcuts.</p>
+<p id="status" role="status" aria-live="polite">Checking the local Dorganizer connection…</p>
+<details id="manual-pairing">
+  <summary>Manual pairing fallback</summary>
+  <p>Use this only if automatic pairing is unavailable. Paste the local code from Dorganizer; it is not your MetaMob API key.</p>
+  <label for="code">Pairing code</label>
+  <input id="code" autocomplete="off" spellcheck="false">
+  <button id="save">Pair with Dorganizer</button>
+</details>
+<script src="options.js"></script>
+</body>
+</html>
