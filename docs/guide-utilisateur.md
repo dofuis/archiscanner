@@ -26,7 +26,7 @@ Ce guide suit les libellés de l’interface française. Le menu **English / Fra
 | **■ Arrêter** à côté | Demande l’arrêt du basculeur lancé par la fenêtre principale. Si son icône reste dans la zone de notification, faites un clic droit puis choisissez **Quitter**. |
 | **Afficher le scanner / Masquer le scanner** | Affiche ou masque les deux cadres et le panneau flottant. Ce changement met le scan actif en pause. |
 | **English / Français** | Change la langue de la fenêtre principale. |
-| **Soutenir le projet d’origine** | Ouvre le Ko-fi du projet ArchiScanner d’origine. |
+| **Soutenir** | Ouvre la page Ko-fi de Dorganizer. |
 
 ## Installer l’extension
 

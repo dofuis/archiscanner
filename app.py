@@ -9,12 +9,222 @@ import subprocess
 import sys
 import unicodedata
 from difflib import SequenceMatcher
+from functools import lru_cache
+import time
 from datetime import datetime
 from ctypes import wintypes
 from pathlib import Path, PureWindowsPath
 from math import ceil
 from time import monotonic
 from urllib.parse import urlparse
+
+import pywintypes
+import win32con
+import win32gui
+from win32com.propsys import propsys, pscon
+
+WIN = ctypes.windll.user32
+KERNEL = ctypes.windll.kernel32
+WIN.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+WIN.IsWindowVisible.argtypes = [wintypes.HWND]
+WIN.IsWindowVisible.restype = wintypes.BOOL
+WIN.IsWindow.argtypes = [wintypes.HWND]
+WIN.IsWindow.restype = wintypes.BOOL
+WIN.GetClassNameW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+WIN.GetClassNameW.restype = ctypes.c_int
+WIN.GetCursorPos.argtypes = [ctypes.POINTER(wintypes.POINT)]
+WIN.GetCursorPos.restype = wintypes.BOOL
+KERNEL.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+KERNEL.OpenProcess.restype = wintypes.HANDLE
+KERNEL.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+KERNEL.WaitForSingleObject.restype = wintypes.DWORD
+KERNEL.TerminateProcess.argtypes = [wintypes.HANDLE, wintypes.UINT]
+KERNEL.TerminateProcess.restype = wintypes.BOOL
+KERNEL.QueryFullProcessImageNameW.argtypes = [
+    wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR, ctypes.POINTER(wintypes.DWORD),
+]
+KERNEL.CloseHandle.argtypes = [wintypes.HANDLE]
+WIN.GetForegroundWindow.restype = wintypes.HWND
+WIN.RegisterHotKey.argtypes = [wintypes.HWND, ctypes.c_int, wintypes.UINT, wintypes.UINT]
+WIN.RegisterHotKey.restype = wintypes.BOOL
+WIN.UnregisterHotKey.argtypes = [wintypes.HWND, ctypes.c_int]
+WIN.UnregisterHotKey.restype = wintypes.BOOL
+WIN.WindowFromPoint.argtypes = [wintypes.POINT]
+WIN.WindowFromPoint.restype = wintypes.HWND
+WIN.GetAncestor.argtypes = [wintypes.HWND, wintypes.UINT]
+WIN.GetAncestor.restype = wintypes.HWND
+
+APP_NAME = "Dorganizer"
+APP_DIR = Path(__file__).resolve().parent
+APP_ICON = APP_DIR / "assets" / "dorganizer.png"
+WINDOW_ICON = APP_ICON.with_suffix(".ico")
+BROWSER_EXTENSION_DIR = (
+    Path(sys.executable).resolve().parent / "browser-extension"
+    if getattr(sys, "frozen", False) else APP_DIR / "browser-extension"
+)
+DOSOFT_RUNTIME_DIR = (
+    Path(getattr(sys, "_MEIPASS", Path(sys.executable).resolve().parent)) / "dosoft"
+    if getattr(sys, "frozen", False) else APP_DIR / "dosoft"
+)
+DOSOFT_CONTROL_DIR = Path(
+    os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local"
+) / "ArchiScanner" / "Dosoft"
+
+
+@lru_cache(maxsize=2)
+def load_window_icon(width, height):
+    return win32gui.LoadImage(0, str(WINDOW_ICON), win32con.IMAGE_ICON, width, height, win32con.LR_LOADFROMFILE)
+
+
+def set_native_window_icons(hwnd, app_id, switcher=False):
+    # Keep the HICONs alive for the lifetime of the process.
+    for kind, width, height in ((0, 49, 50), (1, 11, 12)):
+        icon = load_window_icon(WIN.GetSystemMetrics(width), WIN.GetSystemMetrics(height))
+        win32gui.SendMessage(hwnd, win32con.WM_SETICON, kind, icon)
+    if not getattr(sys, "frozen", False):
+        return
+    try:
+        store = propsys.SHGetPropertyStoreForWindow(hwnd)
+        command = [sys.executable]
+        if switcher:
+            command.append("--switcher")
+        for key, value in (
+            (pscon.PKEY_AppUserModel_RelaunchCommand, subprocess.list2cmdline(command)),
+            (pscon.PKEY_AppUserModel_RelaunchDisplayNameResource, "Dorganizer Switcher" if switcher else APP_NAME),
+            (pscon.PKEY_AppUserModel_RelaunchIconResource, f"{sys.executable},-1"),
+            (pscon.PKEY_AppUserModel_ID, app_id),
+        ):
+            store.SetValue(key, propsys.PROPVARIANTType(value))
+        store.Commit()
+    except pywintypes.com_error:
+        pass
+
+
+def _is_pid_running(pid):
+    if not pid or pid <= 0:
+        return False
+    handle = KERNEL.OpenProcess(0x00101000, False, int(pid))
+    if handle:
+        try:
+            return KERNEL.WaitForSingleObject(handle, 0) == 258
+        finally:
+            KERNEL.CloseHandle(handle)
+    return ctypes.GetLastError() == 5
+
+
+def _read_switcher_state():
+    pid_file = DOSOFT_CONTROL_DIR / "switcher.pid"
+    if not pid_file.exists():
+        return None
+    try:
+        data = json.loads(pid_file.read_text(encoding="utf-8"))
+        pid = int(data.get("pid", 0))
+        hwnd = int(data.get("hwnd", 0))
+        if _is_pid_running(pid) or (hwnd and WIN.IsWindow(hwnd)):
+            return {"pid": pid, "hwnd": hwnd}
+    except (OSError, ValueError, TypeError):
+        pass
+    return None
+
+
+def _write_switcher_state(pid, hwnd=0):
+    DOSOFT_CONTROL_DIR.mkdir(parents=True, exist_ok=True)
+    pid_file = DOSOFT_CONTROL_DIR / "switcher.pid"
+    tmp = pid_file.with_suffix(".pid.tmp")
+    tmp.write_text(json.dumps({"pid": int(pid), "hwnd": int(hwnd or 0)}), encoding="utf-8")
+    tmp.replace(pid_file)
+
+
+def _write_control_flag(name):
+    DOSOFT_CONTROL_DIR.mkdir(parents=True, exist_ok=True)
+    (DOSOFT_CONTROL_DIR / name).write_text(str(os.getpid()), encoding="utf-8")
+
+
+def _clear_control_flag(name):
+    path = DOSOFT_CONTROL_DIR / name
+    if path.exists():
+        try:
+            path.unlink()
+        except OSError:
+            pass
+
+
+def _parse_parent_pid():
+    for index, arg in enumerate(sys.argv):
+        if arg == "--parent-pid" and index + 1 < len(sys.argv):
+            try:
+                return int(sys.argv[index + 1])
+            except ValueError:
+                return None
+    return None
+
+
+def _run_switcher_entrypoint():
+    if not DOSOFT_RUNTIME_DIR.is_dir():
+        raise FileNotFoundError(f"Switcher runtime folder is missing: {DOSOFT_RUNTIME_DIR}")
+    os.chdir(DOSOFT_RUNTIME_DIR)
+    sys.path.insert(0, str(DOSOFT_RUNTIME_DIR))
+    from main import OrganizerApp, is_admin, run_as_admin
+    if not is_admin():
+        run_as_admin()
+        raise SystemExit(0)
+
+    # Windows elevation can start the switcher with a fresh environment. Recover
+    # the bridge pairing code from the extension's generated local config.
+    if not os.environ.get("ARCHISCANNER_BROWSER_BRIDGE_CODE"):
+        try:
+            pairing_config = json.loads(
+                (BROWSER_EXTENSION_DIR / "pairing-code.json").read_text(encoding="utf-8")
+            )
+            pairing_code = pairing_config.get("pairing_code", "")
+            if pairing_code:
+                os.environ["ARCHISCANNER_BROWSER_BRIDGE_CODE"] = pairing_code
+        except (OSError, ValueError, TypeError):
+            pass
+    os.environ.setdefault("ARCHISCANNER_BROWSER_BRIDGE_URL", "http://127.0.0.1:47651")
+
+    existing = _read_switcher_state()
+    if existing and existing["pid"] != os.getpid():
+        _write_control_flag("stop-switcher.flag")
+        deadline = time.monotonic() + 0.8
+        while time.monotonic() < deadline and _is_pid_running(existing["pid"]):
+            time.sleep(0.05)
+        if _is_pid_running(existing["pid"]):
+            handle = KERNEL.OpenProcess(1, False, existing["pid"])
+            if handle:
+                try:
+                    KERNEL.TerminateProcess(handle, 0)
+                finally:
+                    KERNEL.CloseHandle(handle)
+                time.sleep(0.2)
+    _clear_control_flag("stop-switcher.flag")
+    _clear_control_flag("show-switcher.flag")
+
+    app_id = "Dorganizer.Windows.Switcher" if getattr(sys, "frozen", False) else "Dorganizer.Switcher"
+    ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(app_id)
+    _write_switcher_state(os.getpid(), 0)
+    switcher = OrganizerApp(parent_pid=_parse_parent_pid())
+    root = switcher.gui.root
+
+    def set_switcher_icons(event):
+        if event.widget is root:
+            hwnd = WIN.GetAncestor(root.winfo_id(), 2)  # GA_ROOT: Tk's outer window.
+            if hwnd:
+                set_native_window_icons(hwnd, app_id, switcher=True)
+                _write_switcher_state(os.getpid(), hwnd)
+
+    root.bind("<Map>", set_switcher_icons, add="+")
+    try:
+        switcher.gui.run()
+    finally:
+        existing = _read_switcher_state()
+        if existing and existing["pid"] == os.getpid():
+            _clear_control_flag("switcher.pid")
+
+
+if __name__ == "__main__" and ("--switcher" in sys.argv or "--dosoft" in sys.argv):
+    _run_switcher_entrypoint()
+    sys.exit(0)
 
 import keyring
 import pyautogui
@@ -35,41 +245,7 @@ from portraits import PORTRAIT_ROLE, PortraitDelegate, Portraits
 from scanner import StoneCounter, capture, read_cursor_tooltip, window_rect
 from browser_focus import BrowserFocusBridge
 
-WIN = ctypes.windll.user32
-KERNEL = ctypes.windll.kernel32
-WIN.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
-WIN.IsWindowVisible.argtypes = [wintypes.HWND]
-WIN.IsWindowVisible.restype = wintypes.BOOL
-WIN.GetClassNameW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
-WIN.GetClassNameW.restype = ctypes.c_int
-WIN.GetCursorPos.argtypes = [ctypes.POINTER(wintypes.POINT)]
-WIN.GetCursorPos.restype = wintypes.BOOL
-KERNEL.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
-KERNEL.OpenProcess.restype = wintypes.HANDLE
-KERNEL.QueryFullProcessImageNameW.argtypes = [
-    wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR, ctypes.POINTER(wintypes.DWORD),
-]
-KERNEL.CloseHandle.argtypes = [wintypes.HANDLE]
-WIN.GetForegroundWindow.restype = wintypes.HWND
-WIN.RegisterHotKey.argtypes = [wintypes.HWND, ctypes.c_int, wintypes.UINT, wintypes.UINT]
-WIN.RegisterHotKey.restype = wintypes.BOOL
-WIN.UnregisterHotKey.argtypes = [wintypes.HWND, ctypes.c_int]
-WIN.UnregisterHotKey.restype = wintypes.BOOL
-WIN.WindowFromPoint.argtypes = [wintypes.POINT]
-WIN.WindowFromPoint.restype = wintypes.HWND
-WIN.GetAncestor.argtypes = [wintypes.HWND, wintypes.UINT]
-WIN.GetAncestor.restype = wintypes.HWND
 ROLE = Qt.ItemDataRole.UserRole
-APP_NAME = "Dorganizer"
-APP_ICON = ROOT / "assets" / "dorganizer.png"
-BROWSER_EXTENSION_DIR = (
-    Path(sys.executable).resolve().parent / "browser-extension"
-    if getattr(sys, "frozen", False) else ROOT / "browser-extension"
-)
-DOSOFT_RUNTIME_DIR = (
-    Path(getattr(sys, "_MEIPASS", Path(sys.executable).resolve().parent)) / "dosoft"
-    if getattr(sys, "frozen", False) else ROOT / "dosoft"
-)
 SUPPORT_URL = "https://ko-fi.com/nix818"
 SEARCH_SETTLE_MS = 2100
 POLL_INTERVAL_MS = 220
@@ -447,7 +623,7 @@ class App(QWidget):
         self.quest_refresh_timer.setInterval(5 * 60 * 1000)
         self.quest_refresh_timer.timeout.connect(self.refresh_quests_automatically)
         self.setWindowTitle(APP_NAME)
-        self.setWindowIcon(QIcon(str(APP_ICON)))
+        self.setWindowIcon(QIcon(str(WINDOW_ICON)))
         bounds = QApplication.primaryScreen().availableGeometry()
         self.resize(min(680, bounds.width() - 24), min(610, bounds.height() - 70))
         self.move(bounds.left() + 12, bounds.top() + 12)
@@ -563,9 +739,9 @@ class App(QWidget):
         language.currentTextChanged.connect(self.language)
         self.overlay_toggle = self.button("", lambda: self.set_overlay_visible(not self.overlay_visible))
         self.update_overlay_label()
-        support = self.button(t("Support upstream", "Soutenir le projet d’origine"), self.open_support, role="support",
-                              hint=t("Open the original ArchiScanner project’s Ko-fi page.",
-                                     "Ouvrir la page Ko-fi du projet ArchiScanner d’origine."))
+        support = self.button(t("Support", "Soutenir"), self.open_support, role="support",
+                              hint=t("Open Dorganizer’s Ko-fi page.",
+                                     "Ouvrir la page Ko-fi de Dorganizer."))
         support.setIcon(QIcon(str(ROOT / "assets" / "kofi.png")))
         support.setIconSize(QSize(20, 20))
         if not self.support_url().isValid() or self.support_url().isEmpty():
@@ -693,6 +869,11 @@ class App(QWidget):
             self.warn(self.tr("Could not open the donation page.", "Impossible d’ouvrir la page de dons."))
 
     def launch_dosoft(self):
+        _clear_control_flag("stop-switcher.flag")
+        if _read_switcher_state() is not None:
+            _write_control_flag("show-switcher.flag")
+            self.dosoft_stop_button.setEnabled(True)
+            return
         if self.dosoft_process is not None and self.dosoft_process.poll() is None:
             self.dosoft_focus_attempts = 0
             QTimer.singleShot(300, self.focus_dosoft_window)
@@ -703,17 +884,19 @@ class App(QWidget):
                               "Les fichiers du basculeur sont absents de cette version."))
             return
         if getattr(sys, "frozen", False):
-            command = [sys.executable, "--switcher"]
+            command = [sys.executable, "--switcher", "--parent-pid", str(os.getpid())]
+            launch_cwd = Path(sys.executable).resolve().parent
         else:
             pythonw = Path(sys.executable).with_name("pythonw.exe")
             executable = pythonw if pythonw.exists() else Path(sys.executable)
-            command = [str(executable), str(ROOT / "app.py"), "--switcher"]
+            command = [str(executable), str(ROOT / "app.py"), "--switcher", "--parent-pid", str(os.getpid())]
+            launch_cwd = ROOT
         try:
             dosoft_environment = os.environ.copy()
             dosoft_environment["ARCHISCANNER_BROWSER_BRIDGE_URL"] = "http://127.0.0.1:47651"
             dosoft_environment["ARCHISCANNER_BROWSER_BRIDGE_CODE"] = self.state["browser_pairing_code"]
             self.dosoft_process = subprocess.Popen(
-                command, cwd=str(dosoft_dir),
+                command, cwd=str(launch_cwd),
                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
                 env=dosoft_environment,
             )
@@ -724,41 +907,47 @@ class App(QWidget):
             self.warn(self.tr(f"Could not start the switcher: {error}", f"Impossible de démarrer le basculeur : {error}"))
 
     def focus_dosoft_window(self):
-        if self.dosoft_process is None or self.dosoft_process.poll() is not None:
-            self.dosoft_stop_button.setEnabled(False)
-            return
-        target_pid = self.dosoft_process.pid
-        matches = []
-        callback_type = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
-
-        def inspect_window(handle, _parameter):
-            pid = wintypes.DWORD()
-            WIN.GetWindowThreadProcessId(handle, ctypes.byref(pid))
-            if pid.value == target_pid and WIN.IsWindowVisible(handle):
-                length = WIN.GetWindowTextLengthW(handle)
-                title = ctypes.create_unicode_buffer(max(1, length + 1))
-                WIN.GetWindowTextW(handle, title, len(title))
-                class_name = ctypes.create_unicode_buffer(256)
-                WIN.GetClassNameW(handle, class_name, len(class_name))
-                hidden_tk_monitor = (
-                    title.value.casefold() == "ttkmonitorwindow"
-                    or class_name.value.casefold() == "ttkmonitorclass"
-                )
-                if title.value and not hidden_tk_monitor:
-                    matches.append(handle)
-            return True
-
-        WIN.EnumWindows(callback_type(inspect_window), 0)
-        if matches:
-            WIN.ShowWindow(matches[0], 9)
-            WIN.SetForegroundWindow(matches[0])
+        state = _read_switcher_state()
+        if state is not None and state.get("hwnd"):
+            _write_control_flag("show-switcher.flag")
             self.dosoft_stop_button.setEnabled(True)
-        else:
-            self.dosoft_focus_attempts += 1
-            if self.dosoft_focus_attempts < 15:
-                QTimer.singleShot(300, self.focus_dosoft_window)
+            return
+        if self.dosoft_process is not None and self.dosoft_process.poll() is None:
+            target_pid = self.dosoft_process.pid
+            matches = []
+            callback_type = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+            def inspect_window(handle, _parameter):
+                pid = wintypes.DWORD()
+                WIN.GetWindowThreadProcessId(handle, ctypes.byref(pid))
+                if pid.value == target_pid and WIN.IsWindowVisible(handle):
+                    length = WIN.GetWindowTextLengthW(handle)
+                    title = ctypes.create_unicode_buffer(max(1, length + 1))
+                    WIN.GetWindowTextW(handle, title, len(title))
+                    class_name = ctypes.create_unicode_buffer(256)
+                    WIN.GetClassNameW(handle, class_name, len(class_name))
+                    hidden_tk_monitor = (
+                        title.value.casefold() == "ttkmonitorwindow"
+                        or class_name.value.casefold() == "ttkmonitorclass"
+                    )
+                    if title.value and not hidden_tk_monitor:
+                        matches.append(handle)
+                return True
+
+            WIN.EnumWindows(callback_type(inspect_window), 0)
+            if matches:
+                WIN.ShowWindow(matches[0], 9)
+                WIN.SetForegroundWindow(matches[0])
+                self.dosoft_stop_button.setEnabled(True)
+                return
+        self.dosoft_focus_attempts += 1
+        if self.dosoft_focus_attempts < 40:
+            QTimer.singleShot(300, self.focus_dosoft_window)
+        elif _read_switcher_state() is None:
+            self.dosoft_stop_button.setEnabled(False)
 
     def stop_dosoft(self):
+        _write_control_flag("stop-switcher.flag")
         process = self.dosoft_process
         self.dosoft_process = None
         if process is not None and process.poll() is None:
@@ -2933,45 +3122,22 @@ class App(QWidget):
 
 
 if __name__ == "__main__":
-    if "--switcher" in sys.argv or "--dosoft" in sys.argv:
-        if not DOSOFT_RUNTIME_DIR.is_dir():
-            raise FileNotFoundError(f"Switcher runtime folder is missing: {DOSOFT_RUNTIME_DIR}")
-        # Windows elevation can start the switcher with a fresh environment. Recover
-        # the bridge pairing code from the extension's generated local config.
-        if not os.environ.get("ARCHISCANNER_BROWSER_BRIDGE_CODE"):
-            try:
-                pairing_config = json.loads(
-                    (BROWSER_EXTENSION_DIR / "pairing-code.json").read_text(encoding="utf-8")
-                )
-                pairing_code = pairing_config.get("pairing_code", "")
-                if pairing_code:
-                    os.environ["ARCHISCANNER_BROWSER_BRIDGE_CODE"] = pairing_code
-            except (OSError, ValueError, TypeError):
-                pass
-        os.environ.setdefault("ARCHISCANNER_BROWSER_BRIDGE_URL", "http://127.0.0.1:47651")
-        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Dorganizer.Switcher")
-        os.chdir(DOSOFT_RUNTIME_DIR)
-        sys.path.insert(0, str(DOSOFT_RUNTIME_DIR))
-        from main import OrganizerApp, is_admin, run_as_admin
-        if not is_admin():
-            run_as_admin()
-            raise SystemExit(0)
-        OrganizerApp().gui.run()
-    else:
-        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Dorganizer.Desktop")
-        app = QApplication(sys.argv)
-        app.setApplicationName(APP_NAME)
-        app.setWindowIcon(QIcon(str(APP_ICON)))
-        app.setStyleSheet(STYLE)
-        try:
-            store = Store()
-            store.path.parent.mkdir(exist_ok=True)
-            lock = QLockFile(str(store.path.with_suffix(".lock")))
-            if not lock.tryLock(0):
-                raise ValueError("Dorganizer is already running / est déjà ouvert.")
-            window = App(store)
-        except (OSError, ValueError) as error:
-            QMessageBox.critical(None, APP_NAME, str(error))
-            sys.exit(1)
-        window.show()
-        sys.exit(app.exec())
+    app_id = "Dorganizer.Windows.Desktop" if getattr(sys, "frozen", False) else "Dorganizer.Desktop"
+    ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(app_id)
+    app = QApplication(sys.argv)
+    app.setApplicationName(APP_NAME)
+    app.setWindowIcon(QIcon(str(WINDOW_ICON)))
+    app.setStyleSheet(STYLE)
+    try:
+        store = Store()
+        store.path.parent.mkdir(exist_ok=True)
+        lock = QLockFile(str(store.path.with_suffix(".lock")))
+        if not lock.tryLock(0):
+            raise ValueError("Dorganizer is already running / est déjà ouvert.")
+        window = App(store)
+    except (OSError, ValueError) as error:
+        QMessageBox.critical(None, APP_NAME, str(error))
+        sys.exit(1)
+    set_native_window_icons(int(window.winId()), app_id)
+    window.show()
+    sys.exit(app.exec())

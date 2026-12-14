@@ -1,7 +1,9 @@
 # Modified for Dorganizer from LuframeCode's Dosoft (Apache License 2.0).
 import os
 import sys
+import json
 import ctypes
+from pathlib import Path
 import threading
 import keyboard
 import time
@@ -60,8 +62,18 @@ def try_load_windows_layout(layout_name):
 
 
 class OrganizerApp:
-    def __init__(self):
+    def __init__(self, parent_pid=None):
         self.debug_log_path = initialize_debug_log()
+        self.parent_pid = parent_pid
+        self._parent_handle = None
+        if parent_pid:
+            try:
+                self._parent_handle = ctypes.windll.kernel32.OpenProcess(0x00101000, False, int(parent_pid)) or None
+            except Exception:
+                self._parent_handle = None
+        self._quitting = False
+        self.tray_actions = SimpleQueue()
+        self.control_dir = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local") / "ArchiScanner" / "Dosoft"
         self.config = Config()
         # Earlier builds opted every discovered tab into the cycle. Migrate
         # that default once, while preserving explicit choices made afterward.
@@ -132,13 +144,15 @@ class OrganizerApp:
 
         if not self.config.data.get("tutorial_done", False):
             self.gui.root.after(800, self.gui.launch_tutorial)
+        self.gui.root.after(150, self._poll_control_and_tray)
     
     def setup_system_tray(self):
         try: image = Image.open(ICON_PATH)
         except: image = Image.new('RGB', (64, 64), color=(44, 62, 80))
 
         menu = pystray.Menu(
-            item(self.i18n.t("tray_toggle", "Afficher/Cacher"), self.toggle_from_tray, default=True),
+            item(self.i18n.t("tray_show", "Afficher"), self.show_from_tray, default=True),
+            item(self.i18n.t("tray_toggle", "Afficher/Cacher"), self.toggle_from_tray),
             item(self.i18n.t("tray_sort", "Trier Barre Windows"), self.sort_taskbar_from_tray),
             item(self.i18n.t("tray_refresh", "Rafraîchir"), self.refresh_from_tray),
             item(self.i18n.t("tray_quit", "Quitter"), self.quit_from_tray)
@@ -146,18 +160,56 @@ class OrganizerApp:
         self.tray_icon = pystray.Icon("dorganizer_switcher_tray", image, "Dorganizer Switcher", menu)
         self.tray_icon.run_detached()
 
+    def show_from_tray(self, icon, item):
+        self.tray_actions.put("show")
+
     def toggle_from_tray(self, icon, item):
-        self.gui.root.after(0, self.gui.toggle_visibility)
+        self.tray_actions.put("toggle")
 
     def refresh_from_tray(self, icon, item):
-        self.gui.root.after(0, self.refresh)
+        self.tray_actions.put("refresh")
 
     def sort_taskbar_from_tray(self, icon, item):
-        self.gui.root.after(0, self.gui.trigger_sort_taskbar)
+        self.tray_actions.put("sort")
 
     def quit_from_tray(self, icon, item):
-        self.tray_icon.stop() 
-        self.gui.root.after(0, self.gui.root.destroy) 
+        self.tray_actions.put("quit")
+
+    def _consume_flag(self, filename):
+        path = self.control_dir / filename
+        if not path.exists():
+            return False
+        try:
+            path.unlink()
+        except OSError:
+            pass
+        return True
+
+    def _poll_control_and_tray(self):
+        if self._quitting:
+            return
+        while not self.tray_actions.empty():
+            action = self.tray_actions.get()
+            if action == "show":
+                self.gui.show_window()
+            elif action == "toggle":
+                self.gui.toggle_visibility()
+            elif action == "refresh":
+                self.refresh()
+            elif action == "sort":
+                self.gui.trigger_sort_taskbar()
+            elif action == "quit":
+                self.quit_app()
+                return
+        if self._consume_flag("stop-switcher.flag"):
+            self.quit_app()
+            return
+        if self._consume_flag("show-switcher.flag"):
+            self.gui.show_window()
+        if self._parent_handle and ctypes.windll.kernel32.WaitForSingleObject(self._parent_handle, 0) == 0:
+            self.quit_app()
+            return
+        self.gui.root.after(150, self._poll_control_and_tray)
 
     def update_volume(self, volume_val):
         self.config.data["volume_level"] = volume_val
@@ -1018,6 +1070,23 @@ class OrganizerApp:
         self.focus_switch_item(item, direction, started_at, generation)
 
     def quit_app(self):
+        if self._quitting:
+            return
+        self._quitting = True
+        try:
+            pid_file = self.control_dir / "switcher.pid"
+            if pid_file.exists():
+                data = json.loads(pid_file.read_text(encoding="utf-8"))
+                if int(data.get("pid", 0)) == os.getpid():
+                    pid_file.unlink()
+        except Exception:
+            pass
+        if self._parent_handle:
+            try:
+                ctypes.windll.kernel32.CloseHandle(self._parent_handle)
+            except Exception:
+                pass
+            self._parent_handle = None
         try:
             keyboard.unhook_all()
         except Exception:

@@ -8,6 +8,7 @@ import time
 import win32api
 import win32con
 import os
+import ctypes
 from shortcut_conflicts import conflicts_with_archiscanner
 import webbrowser
 from PIL import Image, ImageTk
@@ -160,7 +161,7 @@ class OrganizerGUI:
         
 
         if ICON_PATH.is_file():
-            try: self.root.iconbitmap(str(ICON_PATH))
+            try: self.root.iconbitmap(default=str(ICON_PATH))
             except: pass
                 
         self.is_listening = False
@@ -955,11 +956,23 @@ class OrganizerGUI:
         if self.root.state() != "withdrawn":
             self.root.withdraw()
 
+    def show_window(self):
+        self.root.deiconify()
+        self.root.attributes("-topmost", True)
+        self.root.lift()
+        self.root.focus_force()
+        try:
+            user32 = ctypes.windll.user32
+            hwnd = user32.GetAncestor(self.root.winfo_id(), 2)
+            if hwnd:
+                user32.ShowWindow(hwnd, 9)
+                user32.SetForegroundWindow(hwnd)
+        except Exception:
+            pass
+
     def toggle_visibility(self):
         if self.root.state() in ("withdrawn", "iconic"):
-            self.root.deiconify()
-            self.root.lift()
-            self.root.focus_force()
+            self.show_window()
         else:
             self.hide_to_tray()
 

@@ -28,7 +28,7 @@ Use this guide with the English interface. The language menu beside the main win
 | **■ Stop** beside Switcher | Requests that the switcher launched by the main app stop. If its tray icon remains, right-click it and choose **Quit**. |
 | **Show scanner / Hide scanner** | Shows or hides the gold and green frames and the floating scan controls. Changing visibility pauses an active scan. |
 | **English / Français** | Changes the main app's interface language. |
-| **Support upstream** | Opens the original ArchiScanner project's Ko-fi. |
+| **Support** | Opens Dorganizer's Ko-fi page. |
 
 ## Install the browser extension
 
